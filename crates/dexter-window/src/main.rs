@@ -38,6 +38,9 @@ struct Host {
     height: u32,
     paints: u64,
     renders: u64,
+    /// Rows changed by the last paint: None for the whole frame,
+    /// Some((top, 0)) when nothing changed.
+    dirty: Option<(u32, u32)>,
     error: Option<String>,
 }
 
@@ -53,6 +56,7 @@ impl Host {
             height: 0,
             paints: 0,
             renders: 0,
+            dirty: None,
             error: None,
         })
     }
@@ -91,10 +95,30 @@ impl Host {
         self.paints += 1;
         let update = self.view.update().map_err(|e| e.to_string())?;
         if matches!(update, Update::Idle | Update::Suspended) {
+            self.dirty = Some((0, 0));
             return Ok(());
         }
         self.renders += 1;
         let frame = self.view.frame().ok_or("Missing frame")?;
+        // Convert only the repainted rows of an incremental update.
+        if let Update::Damage { top, rows, .. } = update
+            && self.pixels.len() == frame.pixels().len()
+        {
+            let stride = frame.width() as usize * 4;
+            let range = top as usize * stride..(top + rows) as usize * stride;
+            for (rgba, bgra) in frame.pixels()[range.clone()]
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(self.pixels[range].as_chunks_mut::<4>().0)
+            {
+                *bgra = [rgba[2], rgba[1], rgba[0], rgba[3]];
+            }
+            self.dirty = Some((top, rows));
+            self.error = None;
+            return Ok(());
+        }
+        self.dirty = None;
         let len = frame.pixels().len();
         if self.pixels.capacity() > len.saturating_mul(2) {
             self.pixels = Vec::new();
@@ -192,6 +216,11 @@ fn main() -> Result<(), String> {
                         h.timer(Some(ms.parse().map_err(|_| "Invalid timer value")?))?;
                         h.paint()?;
                     }
+                    continue;
+                }
+                if let Some(key) = name.strip_prefix("key:") {
+                    h.key("keydown", key)?;
+                    h.paint()?;
                     continue;
                 }
                 let (x, y) = h.center(&name)?;

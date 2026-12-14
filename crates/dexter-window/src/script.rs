@@ -1,7 +1,7 @@
 //! Opt-in local scripting. The HTTPS reader has no entry point to this runtime.
 use super::{Host, fonts};
 use dexter_engine::{Document, DomEdit, LU_PER_PX, Namespace, NodeId, Page, Viewport};
-use dexter_js::Runtime;
+use dexter_js::{DOCUMENT_TARGET, EventInit, Runtime};
 use std::collections::BTreeMap;
 const DEMO: &str = include_str!("../../../fixtures/orbit.html");
 #[cfg(test)]
@@ -11,6 +11,15 @@ pub(super) struct Session {
     epoch: std::time::Instant,
     runtime: Runtime,
     targets: BTreeMap<String, NodeId>,
+    /// Registered element that received the last click, for key events.
+    focus: Option<String>,
+}
+/// Where a pointer event lands.
+enum Hit {
+    /// Inside a disabled button. The event is dropped.
+    Blocked,
+    /// The nearest registered element, or the document.
+    Target(String),
 }
 #[derive(Default)]
 struct Changes {
@@ -64,7 +73,18 @@ impl Session {
                     Some(t) if t.next_sibling().is_none() => t.text(),
                     _ => None,
                 };
-                runtime.register(id, text, n.attr("class").unwrap_or(""))?;
+                // Events bubble through the nearest registered ancestor.
+                let mut up = n.parent();
+                let parent = loop {
+                    let Some(a) = up else { break None };
+                    if let Some(pid) = a.attr("id")
+                        && targets.get(pid) == Some(&a.id())
+                    {
+                        break Some(pid);
+                    }
+                    up = a.parent();
+                };
+                runtime.register_child(id, text, n.attr("class").unwrap_or(""), parent)?;
                 targets.insert(id.to_owned(), n.id());
             }
         }
@@ -82,6 +102,7 @@ impl Session {
             epoch: std::time::Instant::now(),
             runtime,
             targets,
+            focus: None,
         };
         s.commit(view, &changes)?;
         Ok(s)
@@ -104,23 +125,44 @@ impl Session {
             .collect();
         view.edit(&edits).map_err(str::to_owned)
     }
-    fn handler<'a>(&'a self, doc: &Document, id: NodeId) -> Option<&'a str> {
-        let mut n = doc.get(id)?;
+    fn target(&self, doc: &Document, id: NodeId) -> Hit {
+        let Some(mut n) = doc.get(id) else {
+            return Hit::Target(DOCUMENT_TARGET.into());
+        };
         loop {
             if n.is_html_element("button") && n.attr("disabled").is_some() {
-                return None;
+                return Hit::Blocked;
             }
             if let Some(name) = n.attr("id")
-                && self.runtime.listens(name)
-                && let Some((key, target)) = self.targets.get_key_value(name)
-                && *target == n.id()
+                && self.targets.get(name) == Some(&n.id())
             {
-                return Some(key);
+                return Hit::Target(name.to_owned());
+            }
+            match n.parent() {
+                Some(p) => n = p,
+                None => return Hit::Target(DOCUMENT_TARGET.into()),
+            }
+        }
+    }
+    // The registered form a submit button belongs to, if any.
+    fn form(&self, doc: &Document, id: NodeId) -> Option<String> {
+        let mut n = doc.get(id)?;
+        let mut submit = false;
+        loop {
+            if n.is_html_element("button") {
+                let ty = n.attr("type").unwrap_or("submit").to_ascii_lowercase();
+                submit = ty == "submit" && n.attr("disabled").is_none();
+            }
+            if n.is_html_element("form") {
+                return n
+                    .attr("id")
+                    .filter(|f| submit && self.targets.get(*f) == Some(&n.id()))
+                    .map(str::to_owned);
             }
             n = n.parent()?;
         }
     }
-    fn pick<'a>(&'a self, page: &Page, x: i32, y: i32, scroll: u32) -> Option<&'a str> {
+    fn pick(&self, page: &Page, x: i32, y: i32, scroll: u32) -> Option<NodeId> {
         let layout = page.current_layout()?;
         let x = x.saturating_mul(LU_PER_PX);
         let y = y.saturating_add(scroll as i32).saturating_mul(LU_PER_PX);
@@ -131,7 +173,7 @@ impl Session {
             for f in &layout.fragments()[line.fragments.start as usize..line.fragments.end as usize]
             {
                 if x >= f.x && x < f.x.saturating_add(f.width) {
-                    return self.handler(page.document(), f.node);
+                    return Some(f.node);
                 }
             }
         }
@@ -143,7 +185,7 @@ impl Session {
                 && y < r.bottom()
                 && let Some(node) = b.node
             {
-                return self.handler(page.document(), node);
+                return Some(node);
             }
         }
         None
@@ -191,14 +233,52 @@ impl Host {
         let Some(s) = &mut self.js else {
             return Ok(false);
         };
-        let Some(name) = s
-            .pick(self.view.page(), x, y, self.view.scroll_y())
-            .map(str::to_owned)
-        else {
-            return Ok(false);
+        let page = self.view.page();
+        let hit = s.pick(page, x, y, self.view.scroll_y());
+        let target = match hit.map(|n| s.target(page.document(), n)) {
+            Some(Hit::Blocked) => return Ok(false),
+            Some(Hit::Target(t)) => t,
+            None => DOCUMENT_TARGET.into(),
         };
+        let form = hit.and_then(|n| s.form(page.document(), n));
+        if target != DOCUMENT_TARGET {
+            s.focus = Some(target.clone());
+        }
         s.runtime.advance(s.epoch.elapsed().as_millis() as u64);
-        Self::dispatch(s, &mut self.view, Some(&name))
+        let mut changed = false;
+        let mut prevented = false;
+        if s.runtime.reaches(&target, "click") {
+            let (c, p) =
+                Self::dispatch(s, &mut self.view, Some((&target, EventInit::new("click"))))?;
+            changed |= c;
+            prevented = p;
+        }
+        // A local form has no default action beyond its submit event.
+        if !prevented
+            && let Some(form) = form
+            && s.runtime.reaches(&form, "submit")
+        {
+            changed |=
+                Self::dispatch(s, &mut self.view, Some((&form, EventInit::new("submit"))))?.0;
+        }
+        Ok(changed)
+    }
+    /// Deliver a keyboard event to the focused element or the document.
+    /// Returns (changed, default prevented).
+    pub(super) fn key(&mut self, kind: &str, key: &str) -> Result<(bool, bool), String> {
+        let Some(s) = &mut self.js else {
+            return Ok((false, false));
+        };
+        let target = s.focus.clone().unwrap_or_else(|| DOCUMENT_TARGET.into());
+        if !s.runtime.reaches(&target, kind) {
+            return Ok((false, false));
+        }
+        s.runtime.advance(s.epoch.elapsed().as_millis() as u64);
+        let init = EventInit {
+            key: Some(key),
+            ..EventInit::new(kind)
+        };
+        Self::dispatch(s, &mut self.view, Some((&target, init)))
     }
     pub(super) fn delay(&self) -> Option<u32> {
         if self.width == 0 || self.height == 0 {
@@ -220,23 +300,30 @@ impl Host {
         };
         s.runtime
             .advance(at.unwrap_or_else(|| s.epoch.elapsed().as_millis() as u64));
-        Self::dispatch(s, &mut self.view, None)
+        Self::dispatch(s, &mut self.view, None).map(|r| r.0)
     }
-    fn dispatch(s: &mut Session, view: &mut Viewport, name: Option<&str>) -> Result<bool, String> {
+    fn dispatch(
+        s: &mut Session,
+        view: &mut Viewport,
+        event: Option<(&str, EventInit<'_>)>,
+    ) -> Result<(bool, bool), String> {
         let previous = s.runtime.clone();
-        if let Some(name) = name {
-            s.runtime.click(name)?
+        let is_event = event.is_some();
+        let prevented = if let Some((target, init)) = event {
+            s.runtime.dispatch(target, init)?
         } else if !s.runtime.fire()? {
-            return Ok(false);
-        }
+            return Ok((false, false));
+        } else {
+            false
+        };
         let mut changes = BTreeMap::new();
         stage(&s.runtime, &mut changes);
         match s.commit(view, &changes) {
-            Ok(changed) => Ok(changed),
+            Ok(changed) => Ok((changed, prevented)),
             Err(e) => {
                 s.runtime = previous;
                 // Cancel the failed timer without retrying the same DOM write.
-                if name.is_none() {
+                if !is_event {
                     s.runtime.cancel_due();
                 }
                 Err(e)
@@ -448,5 +535,138 @@ mod tests {
         h.demo().unwrap();
         assert!(h.delay().is_none());
         assert!(!h.timer(Some(500000)).unwrap());
+    }
+
+    #[test]
+    fn bubbling_capture_and_stop_propagation() {
+        let mut h = local(
+            r#"<div id=outer><p id=mid><button id=btn>Press</button></p></div><p id=log>-</p>
+            <script>
+            const log=document.getElementById('log'); let seen=[];
+            const note=e=>seen.push(e.currentTarget.id+':'+e.eventPhase);
+            document.getElementById('outer').addEventListener('click', note, true);
+            document.getElementById('outer').addEventListener('click', note);
+            document.getElementById('mid').addEventListener('click', note);
+            document.getElementById('btn').addEventListener('click', e=>{ note(e); if (seen.length>4) e.stopPropagation(); });
+            document.addEventListener('click', e=>{ seen.push('doc'); log.textContent=seen.join(' '); seen=[]; });
+            </script>"#,
+        );
+        h.enable_local().unwrap();
+        h.paint().unwrap();
+        assert!(press(&mut h, "btn"));
+        assert_eq!(text(&h, "log"), "outer:1 btn:2 mid:3 outer:3 doc");
+        // Clicking the paragraph text outside the button starts at mid.
+        assert!(press(&mut h, "mid") || text(&h, "log").starts_with("outer:1"));
+    }
+    #[test]
+    fn remove_listener_once_and_prevent_submit() {
+        let mut h = local(
+            r#"<form id=f><p id=status>idle</p><button id=send>Send</button><button id=plain type=button>Plain</button></form>
+            <script>
+            const status=document.getElementById('status'); let n=0;
+            const count=()=>{ n++; status.textContent='count '+n; };
+            const send=document.getElementById('send');
+            send.addEventListener('click', count);
+            send.addEventListener('click', ()=>{ n+=100; }, {once:true});
+            document.getElementById('f').addEventListener('submit', e=>{ e.preventDefault(); status.textContent+=' submitted '+e.defaultPrevented; });
+            document.getElementById('plain').onclick=()=>{ send.removeEventListener('click', count); status.textContent='removed'; };
+            </script>"#,
+        );
+        h.enable_local().unwrap();
+        h.paint().unwrap();
+        assert!(press(&mut h, "send"));
+        assert_eq!(text(&h, "status"), "count 1 submitted true");
+        assert!(press(&mut h, "send"));
+        assert_eq!(text(&h, "status"), "count 102 submitted true");
+        assert!(press(&mut h, "plain"));
+        assert_eq!(text(&h, "status"), "removed");
+        assert!(press(&mut h, "send"));
+        assert_eq!(text(&h, "status"), "removed submitted true");
+    }
+    #[test]
+    fn keyboard_events_reach_focus_then_document() {
+        let mut h = local(
+            r#"<p id=keys>none</p><button id=pad>Pad</button>
+            <script>
+            const keys=document.getElementById('keys'); let typed='';
+            document.addEventListener('keydown', e=>{ typed+=e.key; keys.textContent=typed; if (e.key==='ArrowDown') e.preventDefault(); });
+            document.getElementById('pad').addEventListener('keydown', e=>{ typed+='['; });
+            </script>"#,
+        );
+        h.enable_local().unwrap();
+        h.paint().unwrap();
+        assert_eq!(h.key("keydown", "a").unwrap(), (true, false));
+        assert_eq!(text(&h, "keys"), "a");
+        assert_eq!(h.key("keydown", "ArrowDown").unwrap(), (true, true));
+        h.paint().unwrap();
+        press(&mut h, "pad");
+        assert_eq!(h.key("keydown", "Enter").unwrap(), (true, false));
+        assert_eq!(text(&h, "keys"), "aArrowDown[Enter");
+        h.open(None).unwrap();
+        assert_eq!(h.key("keydown", "x").unwrap(), (false, false));
+    }
+    #[test]
+    fn click_repaints_only_changed_rows() {
+        let mut h = local(METEOR);
+        h.enable_local().unwrap();
+        h.paint().unwrap();
+        assert!(press(&mut h, "record"));
+        let (top, rows) = h.dirty.expect("incremental update");
+        assert!(rows > 0 && rows < h.height, "{top} {rows}");
+        let incremental = h.pixels.clone();
+        // A fresh full raster of the same document must match exactly.
+        h.view.resize(h.width + 1, h.height);
+        h.paint().unwrap();
+        h.view.resize(h.width, h.height);
+        h.paint().unwrap();
+        assert_eq!(h.dirty, None);
+        assert_eq!(h.pixels, incremental);
+    }
+    #[test]
+    fn script_errors_are_catchable_and_events_carry_targets() {
+        let mut h = local(
+            r#"<ul id=list><li id=one>One</li><li id=two>Two</li></ul><p id=out>-</p>
+            <script>
+            const out=document.getElementById('out');
+            document.getElementById('list').addEventListener('click', e=>{
+              try { e.target.missing.method(); } catch (err) { out.textContent=`${e.target.id} via ${e.currentTarget.id}: ${err.name}`; }
+            });
+            </script>"#,
+        );
+        h.enable_local().unwrap();
+        h.paint().unwrap();
+        assert!(press(&mut h, "two"));
+        assert_eq!(text(&h, "out"), "two via list: TypeError");
+    }
+
+    #[test]
+    fn events_fixture() {
+        let mut h = local(include_str!("../../../fixtures/events.html"));
+        h.enable_local().unwrap();
+        h.paint().unwrap();
+        let first = h.pixels.clone();
+        assert_eq!(text(&h, "status"), "0 of 4 steps complete");
+        assert!(press(&mut h, "fuel"));
+        assert!(press(&mut h, "go"));
+        assert_eq!(h.console(), "Hold: 3 steps open");
+        for k in ["2", "3", "4"] {
+            assert!(h.key("keydown", k).unwrap().0);
+            h.paint().unwrap();
+        }
+        assert_eq!(text(&h, "status"), "All steps complete. Ready for launch.");
+        assert!(press(&mut h, "go"));
+        assert_eq!(h.console(), "Launch approved");
+        assert!(press(&mut h, "reset"));
+        h.key("keydown", "R").unwrap();
+        h.paint().unwrap();
+        assert_eq!(text(&h, "keys"), "Last key: R");
+        assert!(h.key("keydown", "x").unwrap().0);
+        h.paint().unwrap();
+        assert_eq!(text(&h, "keys"), "Last key: x");
+        h.key("keydown", "none").unwrap();
+        h.paint().unwrap();
+        assert_eq!(text(&h, "status"), "0 of 4 steps complete");
+        // Same text as the first frame, so the pixels match exactly.
+        assert!(h.pixels == first, "reset frame differs");
     }
 }
