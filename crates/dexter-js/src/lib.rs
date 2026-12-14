@@ -3,6 +3,7 @@
 mod builtins;
 mod heap;
 mod regex;
+mod regexp;
 mod syntax;
 use heap::{Cell, Job};
 use std::{
@@ -63,6 +64,9 @@ enum Value {
     Event(usize),
     Ref(usize),
     Classes(Text),
+    /// A getter and setter pair stored in an object field. Property reads
+    /// and writes call them; script never sees this value directly.
+    Accessor(Rc<(Value, Value)>),
 }
 use Value::*;
 impl Value {
@@ -222,6 +226,10 @@ pub struct Runtime {
     seed: u64,
     /// Address of a local in the current task's entry frame.
     stack_base: usize,
+    /// Companion records holding the named properties of arrays.
+    extras: BTreeMap<usize, usize>,
+    /// Depth of the most recent evaluation step, for accessor calls.
+    depth: usize,
 }
 impl Default for Runtime {
     fn default() -> Self {
@@ -256,6 +264,8 @@ impl Default for Runtime {
             protos: BTreeMap::new(),
             seed: 0x9E37_79B9_7F4A_7C15,
             stack_base: 0,
+            extras: BTreeMap::new(),
+            depth: 0,
         }
     }
 }
@@ -572,7 +582,30 @@ impl Runtime {
             return Err("Evaluation depth limit".into());
         }
         self.fuel = self.fuel.checked_sub(1).ok_or("Execution step limit")?;
+        self.depth = d;
         Ok(())
+    }
+    /// Store a getter or setter, keeping the other half of an existing pair.
+    fn define_accessor(&mut self, id: usize, key: &str, f: Value, setter: bool) -> Result<()> {
+        if key.starts_with('\0') {
+            return Err("Invalid property name".into());
+        }
+        let (get, set) = match self.own_get(id, key)? {
+            Accessor(pair) => (pair.0.clone(), pair.1.clone()),
+            _ => (Undefined, Undefined),
+        };
+        let pair = if setter { (get, f) } else { (f, set) };
+        self.assign(id, key, Accessor(Rc::new(pair)))
+    }
+    /// The accessor pair a write to this key reaches, if any.
+    fn find_accessor(&self, id: usize, key: &str) -> Result<Option<Rc<(Value, Value)>>> {
+        if !matches!(self.cell(id), Cell::Record { .. }) {
+            return Ok(None);
+        }
+        Ok(match self.lookup(id, key)? {
+            Accessor(pair) => Some(pair),
+            _ => None,
+        })
     }
     fn spend(&mut self, n: usize) -> Result<()> {
         self.fuel = self.fuel.checked_sub(n).ok_or("Execution step limit")?;
@@ -1336,6 +1369,12 @@ impl Runtime {
             let m = self.closure(p, *f, scope, Some(home));
             self.assign(home, &k, m)?;
         }
+        for (key, f, is_static, setter) in &info.accessors {
+            let k = self.class_key(p, key, scope, d)?;
+            let home = if *is_static { cid } else { pid };
+            let m = self.closure(p, *f, scope, Some(home));
+            self.define_accessor(home, &k, m, *setter)?;
+        }
         for (key, value, is_static) in &info.fields {
             if !*is_static {
                 continue;
@@ -1391,6 +1430,18 @@ impl Runtime {
         self.make_error(kind, msg)
     }
     fn property(&mut self, v: &Value, key: &str) -> Result<Value> {
+        let r = self.raw_property(v, key)?;
+        if let Accessor(pair) = r {
+            let get = pair.0.clone();
+            if matches!(get, Undefined) {
+                return Ok(Undefined);
+            }
+            let d = self.depth + 1;
+            return self.call_with(get, &[], d, v.clone());
+        }
+        Ok(r)
+    }
+    fn raw_property(&mut self, v: &Value, key: &str) -> Result<Value> {
         Ok(match (v, key) {
             (Ref(id), key) => {
                 let id = *id;
@@ -1405,6 +1456,9 @@ impl Runtime {
                         }
                     }
                     Cell::List(_) if key == "constructor" => Builtin("Array"),
+                    Cell::RegExp { re, last } => {
+                        self.regexp_property(re, last, key).unwrap_or(Undefined)
+                    }
                     _ => self.lookup(id, key)?,
                 }
             }
@@ -1478,13 +1532,36 @@ impl Runtime {
                 );
             }
             (Document, "body" | "documentElement") => Null,
-            (Element(_) | Document | Console | Fn(_) | Bound(_) | Classes(_), _) => Undefined,
+            (Element(_) | Document | Console | Fn(_) | Bound(_) | Classes(_) | Accessor(_), _) => {
+                Undefined
+            }
         })
     }
     fn set(&mut self, v: Value, key: &str, val: Value) -> Result<()> {
         if let Ref(id) = v {
             if key.starts_with('\0') {
                 return Err("Invalid property name".into());
+            }
+            if let Some(pair) = self.find_accessor(id, key)? {
+                let set = pair.1.clone();
+                if matches!(set, Undefined) {
+                    return self.throw(
+                        "TypeError",
+                        &format!("Cannot set property {key} of #<Object> which has only a getter"),
+                    );
+                }
+                let d = self.depth + 1;
+                self.call_with(set, &[val], d, v)?;
+                return Ok(());
+            }
+            if let Cell::RegExp { .. } = self.cell(id) {
+                if key != "lastIndex" {
+                    return Err(format!("Cannot write {key} on a RegExp"));
+                }
+                if let Cell::RegExp { last, .. } = self.write(id) {
+                    *last = val;
+                }
+                return Ok(());
             }
             return self.assign(id, key, val);
         }
@@ -1587,6 +1664,7 @@ impl Runtime {
                         }
                     }
                     Cell::Promise { .. } => "[object Promise]".into(),
+                    Cell::RegExp { re, .. } => Self::regexp_text(re).into(),
                     Cell::Record { .. } => {
                         let f = self.lookup(id, "toString")?;
                         if f.is_callable() {
@@ -1729,6 +1807,9 @@ impl Runtime {
             Builtin("Promise") => {
                 return Ok(matches!(a, Ref(i) if matches!(self.cell(*i), Cell::Promise{..})));
             }
+            Builtin("RegExp") => {
+                return Ok(matches!(a, Ref(i) if matches!(self.cell(*i), Cell::RegExp{..})));
+            }
             Builtin("Object") => return Ok(matches!(a, Ref(_) | Fn(_) | Bound(_))),
             Builtin("Function") => return Ok(a.is_callable()),
             Builtin(n) if builtins::is_error(n) => self.proto(builtins::error_name(n))?,
@@ -1785,6 +1866,11 @@ impl Runtime {
             }
             (Ref(id), _) if matches!(self.cell(*id), Cell::Map { .. }) => {
                 return self.map_method(*id, key, args, d);
+            }
+            (Ref(id), _) if matches!(self.cell(*id), Cell::RegExp { .. }) => {
+                if let Some(v) = self.regexp_method(*id, key, args)? {
+                    return Ok(v);
+                }
             }
             (Ref(id), "hasOwnProperty") if matches!(self.lookup(*id, key)?, Undefined) => {
                 let k = self.key_text(args.first().unwrap_or(&Undefined))?;
@@ -2125,6 +2211,11 @@ impl Runtime {
                 Code::Fields(_) => "[Function]".into(),
             },
             Bound(_) => "[Function: bound]".into(),
+            Accessor(pair) => match (pair.0.nullish(), pair.1.nullish()) {
+                (false, false) => "[Getter/Setter]".into(),
+                (false, true) => "[Getter]".into(),
+                _ => "[Setter]".into(),
+            },
             Builtin(n) => format!("[Function: {}]", n.rsplit('.').next().unwrap_or(n)),
             Element(id) => format!("<#{id}>"),
             Ref(id) => {
@@ -2153,7 +2244,11 @@ impl Runtime {
                         if depth > 2 {
                             return Ok("[Array]".into());
                         }
-                        if items.is_empty() {
+                        let named = match self.extras.get(&id).copied() {
+                            Some(e) => self.enumerable(e)?.into_iter().map(|k| (e, k)).collect(),
+                            None => vec![],
+                        };
+                        if items.is_empty() && named.is_empty() {
                             return Ok("[]".into());
                         }
                         let mut parts = vec![];
@@ -2163,6 +2258,11 @@ impl Runtime {
                             } else {
                                 self.inspect(x, depth + 1)?
                             });
+                        }
+                        for (e, k) in named {
+                            let x = self.lookup(e, &k)?;
+                            let shown = self.inspect(&x, depth + 1)?;
+                            parts.push(format!("{}: {shown}", builtins::key_display(&k)));
                         }
                         format!("[ {} ]", parts.join(", "))
                     }
@@ -2197,14 +2297,12 @@ impl Runtime {
                         }
                         None => "Promise { <pending> }".into(),
                     },
+                    Cell::RegExp { re, .. } => Self::regexp_text(&re),
                     Cell::Record { .. } => {
                         if depth > 2 {
                             return Ok("[Object]".into());
                         }
                         let keys = self.enumerable(id)?;
-                        if keys.is_empty() {
-                            return Ok("{}".into());
-                        }
                         let mut parts = vec![];
                         for k in keys {
                             let x = self.lookup(id, &k)?;
@@ -2215,7 +2313,24 @@ impl Runtime {
                             };
                             parts.push(format!("{}: {shown}", builtins::key_display(&k)));
                         }
-                        format!("{{ {} }}", parts.join(", "))
+                        let mut prefix = if matches!(self.own_get(id, "\0nullproto")?, Bool(true)) {
+                            "[Object: null prototype] ".to_string()
+                        } else {
+                            String::new()
+                        };
+                        // Instances of a named class show the class name.
+                        if matches!(self.own_get(id, "\0hidden-constructor")?, Undefined)
+                            && let Ref(c) = self.lookup(id, "\0hidden-constructor")?
+                            && self.is_class(c)
+                            && let Str(n) = self.lookup(c, "name")?
+                            && !n.is_empty()
+                        {
+                            prefix = format!("{n} ");
+                        }
+                        if parts.is_empty() {
+                            return Ok(format!("{prefix}{{}}"));
+                        }
+                        format!("{prefix}{{ {} }}", parts.join(", "))
                     }
                 }
             }
@@ -2364,13 +2479,19 @@ impl Runtime {
                             };
                             self.set(obj.clone(), &k, val)?;
                         }
+                        Prop::Accessor(k, expr, setter) => {
+                            let k = self.class_key(p, k, s, d)?;
+                            let Ref(home) = obj else { unreachable!() };
+                            let f = self.closure(p, *expr, s, Some(home));
+                            self.define_accessor(home, &k, f, *setter)?;
+                        }
                         Prop::Spread(e) => {
                             let v = self.eval(p, *e, s, d + 1)?;
                             match &v {
                                 Ref(id) => {
                                     let id = *id;
                                     for k in self.enumerable(id)? {
-                                        let x = self.lookup(id, &k)?;
+                                        let x = self.property(&Ref(id), &k)?;
                                         self.set(obj.clone(), &k, x)?;
                                     }
                                 }
@@ -2421,6 +2542,7 @@ impl Runtime {
             }
             Node::Number(n) => Ok(Num(*n)),
             Node::String(x) => Ok(Str(x.clone())),
+            Node::Regex(re) => self.regexp(re.clone()),
             Node::Name(k) => self.get(s, k),
             Node::This => self.get(s, "this"),
             Node::Function(..) => Ok(self.closure(p, at, s, None)),

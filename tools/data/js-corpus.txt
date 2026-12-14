@@ -237,3 +237,33 @@ console.log(function foo(){}, ()=>{}, class Bar {});
 console.log("it's", ["it's"], ['a"b'], [`x\ny`]);
 console.log(Promise.resolve(4), Promise.reject(1).catch(()=>{}) && 'ok');
 console.log(String(Symbol === undefined));
+# --- E-005 regular expressions
+console.log(/a(b+)c/.exec('xabbcz'));
+console.log('2024-01-15'.match(/(?<y>\d{4})-(?<m>\d\d)-(?<d>\d\d)/).groups.m, /x/gi.flags, /a/.source, String(/a\/b/g));
+console.log('The Quick Brown'.match(/[A-Z]/g), 'abc'.match(/z/), 'aaa'.search(/a$/), 'abc'.search('c'));
+console.log('a-b_c d'.split(/[-_ ]/), 'a1b22c333'.split(/\d+/), 'abc'.split(/(b)/), 'abc'.split(/(?:)/), ''.split(/x/), 'test'.split(/t/, 2));
+console.log('john smith'.replace(/(\w+)\s(\w+)/, '$2, $1'), 'aaa'.replace(/a/g, 'b'), 'x-y'.replace(/-/, '$&$&'), 'abc'.replace(/b/, "[$`|$']"), 'price: 10'.replace(/\d+/, n => n * 2));
+console.log('2020-12-31'.replace(/(?<y>\d+)-(?<m>\d+)-(?<d>\d+)/, '$<d>/$<m>/$<y>'), 'aXbX'.replaceAll(/x/gi, '-'), 'a.b.c'.replaceAll('.', '$$'));
+const re=/o/g; console.log(re.test('foo'), re.lastIndex, re.test('foo'), re.lastIndex, re.test('foo'), re.lastIndex);
+console.log([...'a1b2c3'.matchAll(/[a-z](\d)/g)].map(m => m[1] + '@' + m.index).join());
+console.log(new RegExp('h(i)', 'g').exec('ahihi').index, RegExp('\\d+').test('abc5'), new RegExp(/ab/g, 'i').flags, /a/ instanceof RegExp, typeof /a/);
+console.log(/^\s*$/.test('   '), /\bfoo\b/.test('a foo b'), /colou?r/i.test('COLOR'), /^[\w.+-]+@[\w-]+\.[\w.]+$/.test('me@x.org'), /(\d+)\s\1/.test('42 42'));
+let s='x=1, y=22'; let m; const all=[]; const r=/(\w)=(\d+)/g; while ((m = r.exec(s)) !== null) all.push(m[1] + m[2] + ':' + r.lastIndex); console.log(all.join(' '));
+console.log('aBc'.replace(/b/i, x => x.toUpperCase() + x.toLowerCase()), 'camelCaseString'.replace(/([A-Z])/g, '_$1').toLowerCase(), '  trim  me  '.replace(/^\s+|\s+$/g, ''));
+console.log(/(a)|(b)/.exec('b'), 'abc'.match(/(?<first>a)/).groups);
+console.log(/[^]/.test('\n'), /./.test('\n'), /./s.test('\n'), /\u0041/.test('A'), /\x41/.test('A'), /[\u{1F600}]/u.source, '😀'.match(/./gu).length);
+try { new RegExp('('); } catch (e) { console.log(e.name, e instanceof SyntaxError); }
+console.log('a,b;c d'.split(/[,; ]/).length, 'one  two'.split(/\s+/), 'x'.replace(/(y)?x/, '[$1]'), 'abc'.replace(/(?:)/g, '-'));
+console.log('Price: $45.99, Tax: $3.50'.match(/\$\d+\.\d{2}/g), /(?<=\$)\d+/.exec('cost $42')[0], 'a1b2'.replace(/\d/g, d => d * 2));
+# --- E-005 getters, setters and object display
+const o={_n:2, get n(){return this._n*10;}, set n(v){this._n=v+1;}}; o.n=4; console.log(o.n, o._n, Object.keys(o).join());
+console.log({get a(){return 1}}, {set b(v){}}, {get c(){return 1}, set c(v){}});
+class T{constructor(){this.t=0} get d(){return this.t*2} set d(v){this.t=v} static get k(){return 'K'}} const t=new T(); t.d=21; console.log(t.d, t.t, T.k, t);
+class A{get v(){return 'A'}} class B extends A{get v(){return super.v+'B'}} console.log(new B().v);
+const p={get w(){return 5}}; const c=Object.create(p); console.log(c.w, JSON.stringify({get z(){return [1]}}), Object.values({get q(){return 3}, r:4}).join());
+const g={get only(){return 1}}; try { g.only=2; console.log('no'); } catch(e){ console.log(e.constructor.name); }
+const s={ get ['x'+1](){return 'computed'} }; console.log(s.x1, {...{get e(){return 'spread'}}}.e);
+class C{ get count(){ return C.n ?? 0 } } console.log(new C().count);
+let log=[]; const obj={ get a(){log.push('get'); return 1}, set a(v){log.push('set'+v)} }; obj.a+=5; console.log(log.join(), obj.a);
+const {a: da}={get a(){return 'destructured'}}; console.log(da);
+class E{}; console.log(new E(), {}, [new E()], Object.create(null));

@@ -11,6 +11,8 @@ enum Token {
     Str(Text),
     Template(Vec<Text>, Vec<Vec<Tok>>),
     Op(&'static str),
+    /// Regular expression literal: pattern and flags.
+    Regex(Text, Text),
     End,
 }
 #[derive(Clone, Debug)]
@@ -241,6 +243,45 @@ fn lex(src: &str, limit: &mut usize) -> Result<Vec<Tok>> {
                 parts.push(s.into());
                 Token::Template(parts, exprs)
             }
+            b'/' if regex_allowed(out.last()) => {
+                i += 1;
+                let mut class = false;
+                loop {
+                    let c = src[i..]
+                        .chars()
+                        .next()
+                        .ok_or("Unterminated regular expression")?;
+                    i += c.len_utf8();
+                    match c {
+                        '\\' => {
+                            let e = src[i..]
+                                .chars()
+                                .next()
+                                .ok_or("Unterminated regular expression")?;
+                            if matches!(e, '\n' | '\r') {
+                                return Err("Unterminated regular expression".into());
+                            }
+                            i += e.len_utf8();
+                        }
+                        '[' => class = true,
+                        ']' => class = false,
+                        '/' if !class => break,
+                        '\n' | '\r' | '\u{2028}' | '\u{2029}' => {
+                            return Err("Unterminated regular expression".into());
+                        }
+                        _ => {}
+                    }
+                }
+                let body = &src[start + 1..i - 1];
+                let fstart = i;
+                while i < b.len() && (b[i].is_ascii_alphanumeric() || matches!(b[i], b'_' | b'$')) {
+                    i += 1
+                }
+                if body.len() > 4096 {
+                    return Err("Regular expression too long".into());
+                }
+                Token::Regex(body.into(), src[fstart..i].into())
+            }
             _ => {
                 let op = OPS
                     .into_iter()
@@ -270,6 +311,32 @@ fn lex(src: &str, limit: &mut usize) -> Result<Vec<Tok>> {
         t: Token::End,
     });
     Ok(out)
+}
+
+// A slash starts a regular expression where an expression may begin.
+fn regex_allowed(prev: Option<&Tok>) -> bool {
+    match prev.map(|t| &t.t) {
+        None => true,
+        Some(Token::Op(op)) => !matches!(*op, ")" | "]" | "}" | "++" | "--"),
+        Some(Token::Name(n)) => matches!(
+            n.as_ref(),
+            "return"
+                | "typeof"
+                | "instanceof"
+                | "in"
+                | "of"
+                | "new"
+                | "delete"
+                | "void"
+                | "throw"
+                | "case"
+                | "do"
+                | "else"
+                | "yield"
+                | "await"
+        ),
+        _ => false,
+    }
 }
 
 // Find the brace closing a template substitution, skipping nested strings,
@@ -348,18 +415,24 @@ pub struct ClassInfo {
     pub name: Option<Text>,
     pub parent: Option<Id>,
     pub ctor: Option<Id>,
-    /// Methods, static flag. Getters and setters are not supported.
+    /// Methods, static flag.
     pub methods: Vec<(Key, Id, bool)>,
+    /// Getters and setters: key, function, static flag, setter flag.
+    pub accessors: Vec<(Key, Id, bool, bool)>,
     /// Instance and static field initializers.
     pub fields: Vec<(Key, Option<Id>, bool)>,
 }
 pub enum Prop {
     Field(Key, Id),
+    /// `get key() {}` or, when the flag is set, `set key(v) {}`.
+    Accessor(Key, Id, bool),
     Spread(Id),
 }
 pub enum Node {
     Number(f64),
     String(Text),
+    /// Regular expression literal, compiled once at parse time.
+    Regex(Rc<super::regex::Regex>),
     Template(Vec<Text>, Vec<Id>),
     Name(Text),
     This,
@@ -961,13 +1034,14 @@ impl Parser {
             parent,
             ctor: None,
             methods: vec![],
+            accessors: vec![],
             fields: vec![],
         };
         while !self.eat("}") {
             if self.eat(";") {
                 continue;
             }
-            if info.methods.len() + info.fields.len() >= 128 {
+            if info.methods.len() + info.fields.len() + info.accessors.len() >= 128 {
                 return Err("Class member limit".into());
             }
             let is_static =
@@ -978,7 +1052,16 @@ impl Parser {
             if matches!(self.peek(), Token::Name(n) if &**n == "get" || &**n == "set")
                 && !matches!(self.peek_at(1), Token::Op("(" | "=" | ";" | "}"))
             {
-                return Err("Class accessors are not supported".into());
+                let setter = self.at("set");
+                self.pos += 1;
+                let key = self.key(d)?;
+                let fname = match &key {
+                    Key::Name(n) => Some(n.clone()),
+                    Key::Computed(_) => None,
+                };
+                let f = self.function(fname, d + 1)?;
+                info.accessors.push((key, f, is_static, setter));
+                continue;
             }
             let key = self.key(d)?;
             if self.at("(") {
@@ -1150,7 +1233,19 @@ impl Parser {
                         if matches!(self.peek(), Token::Name(n) if &**n == "get" || &**n == "set")
                             && !matches!(self.peek_at(1), Token::Op("(" | ":" | "," | "}"))
                         {
-                            return Err("Object accessors are not supported".into());
+                            let setter = self.at("set");
+                            self.pos += 1;
+                            let key = self.key(d)?;
+                            let name = match &key {
+                                Key::Name(n) => Some(n.clone()),
+                                _ => None,
+                            };
+                            let f = self.function(name, d + 1)?;
+                            fields.push(Prop::Accessor(key, f, setter));
+                            if !self.at("}") {
+                                self.expect(",")?;
+                            }
+                            continue;
                         }
                         let short = matches!(self.peek(), Token::Name(_));
                         let key = self.key(d)?;
@@ -1193,6 +1288,11 @@ impl Parser {
             }
             Token::Num(x) => self.add(Node::Number(x)),
             Token::Str(x) => self.add(Node::String(x)),
+            Token::Regex(body, flags) => {
+                let re = super::regex::Regex::new(&body, &flags)
+                    .map_err(|e| format!("SyntaxError: {e}"))?;
+                self.add(Node::Regex(Rc::new(re)))
+            }
             Token::Template(parts, exprs) => self.template(parts, exprs, d)?,
             Token::Name(x) if &*x == "function" => {
                 let name = match self.peek() {
@@ -1420,7 +1520,12 @@ pub fn children(n: &Node) -> Vec<Id> {
         }
     }
     match n {
-        Node::Number(_) | Node::String(_) | Node::Name(_) | Node::This | Node::Super => {}
+        Node::Number(_)
+        | Node::String(_)
+        | Node::Regex(_)
+        | Node::Name(_)
+        | Node::This
+        | Node::Super => {}
         Node::Break(_) | Node::Continue(_) => {}
         // Functions and classes count as one opaque capture point.
         Node::Function(_) | Node::Class(_) => {}
@@ -1429,7 +1534,7 @@ pub fn children(n: &Node) -> Vec<Id> {
         Node::Object(props) => {
             for p in props {
                 match p {
-                    Prop::Field(k, e) => {
+                    Prop::Field(k, e) | Prop::Accessor(k, e, _) => {
                         if let Key::Computed(c) = k {
                             v.push(*c)
                         }

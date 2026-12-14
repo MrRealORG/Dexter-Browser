@@ -6,6 +6,9 @@
 //! attempt has a step budget so a catastrophic pattern ends the task.
 use std::rc::Rc;
 
+/// Capture spans by group index; None for a group that did not take part.
+pub type Captures = Vec<Option<(usize, usize)>>;
+
 /// Instructions per compiled pattern.
 const PROGRAM_LIMIT: usize = 4096;
 /// Backtracking steps per search (all start positions together).
@@ -661,7 +664,7 @@ impl Regex {
         text: &[u16],
         start: usize,
         steps: &mut usize,
-    ) -> Result<Option<Vec<Option<(usize, usize)>>>, String> {
+    ) -> Result<Option<Captures>, String> {
         if start > text.len() {
             return Ok(None);
         }
@@ -701,6 +704,20 @@ impl Regex {
         hit != c.negated
     }
 
+    /// Code units of the character at `pos`: a surrogate pair counts as
+    /// one character with the u flag.
+    fn width(&self, text: &[u16], pos: usize) -> usize {
+        if self.flags.unicode
+            && text.get(pos).is_some_and(|u| (0xD800..0xDC00).contains(u))
+            && text
+                .get(pos + 1)
+                .is_some_and(|u| (0xDC00..0xE000).contains(u))
+        {
+            2
+        } else {
+            1
+        }
+    }
     fn word_at(&self, text: &[u16], i: usize) -> bool {
         text.get(i).is_some_and(|u| set_has(Set::Word, (*u).into()))
     }
@@ -712,7 +729,7 @@ impl Regex {
         text: &[u16],
         pc: usize,
         pos: usize,
-        slots: &mut Vec<usize>,
+        slots: &mut [usize],
         steps: &mut usize,
     ) -> Result<Option<usize>, String> {
         enum Back {
@@ -746,17 +763,31 @@ impl Regex {
                         self.flags.dot_all || !matches!(u, 10 | 13 | 0x2028 | 0x2029)
                     });
                     if hit {
-                        pos += 1;
+                        pos += self.width(text, pos);
                         pc += 1;
                     }
                     hit
                 }
                 Op::Class(i) => {
-                    let hit = text
-                        .get(pos)
-                        .is_some_and(|u| self.class_has(&self.classes[*i], *u));
+                    let w = self.width(text, pos);
+                    let hit = if w == 2 {
+                        let cp = 0x10000
+                            + ((u32::from(text[pos]) - 0xD800) << 10)
+                            + (u32::from(text[pos + 1]) - 0xDC00);
+                        let c = &self.classes[*i];
+                        c.ranges.iter().any(|(a, b)| (*a..=*b).contains(&cp))
+                            || c.sets.iter().any(|(_, neg)| *neg)
+                    } else {
+                        text.get(pos)
+                            .is_some_and(|u| self.class_has(&self.classes[*i], *u))
+                    };
+                    let hit = if w == 2 {
+                        hit != self.classes[*i].negated
+                    } else {
+                        hit
+                    };
                     if hit {
-                        pos += 1;
+                        pos += w.max(1);
                         pc += 1;
                     }
                     hit
@@ -764,12 +795,8 @@ impl Regex {
                 Op::Assert(a) => {
                     let line = |u: u16| matches!(u, 10 | 13 | 0x2028 | 0x2029);
                     let hit = match a {
-                        Assert::Start => {
-                            pos == 0 || self.flags.multiline && line(text[pos - 1])
-                        }
-                        Assert::End => {
-                            pos == text.len() || self.flags.multiline && line(text[pos])
-                        }
+                        Assert::Start => pos == 0 || self.flags.multiline && line(text[pos - 1]),
+                        Assert::End => pos == text.len() || self.flags.multiline && line(text[pos]),
                         Assert::Boundary(neg) => {
                             let before = pos > 0 && self.word_at(text, pos - 1);
                             (before != self.word_at(text, pos)) != *neg
@@ -829,11 +856,11 @@ impl Regex {
                     }
                 }
                 Op::Look(neg, behind, end) => {
-                    let mut inner = slots.clone();
+                    let mut inner = slots.to_vec();
                     let found = if *behind {
                         let mut found = false;
                         for from in (0..=pos).rev() {
-                            let mut trial = slots.clone();
+                            let mut trial = slots.to_vec();
                             if self.run(text, pc + 1, from, &mut trial, steps)? == Some(pos) {
                                 inner = trial;
                                 found = true;
@@ -962,11 +989,20 @@ mod tests {
         assert_eq!(c[1].as_deref(), Some("bob"));
         assert_eq!(c[2].as_deref(), Some("site"));
         assert_eq!(whole("(a)\\1", "", "xaab").as_deref(), Some("aa"));
-        assert_eq!(whole("(?<y>\\d{4})-\\k<y>", "", "2024-2024").as_deref(), Some("2024-2024"));
+        assert_eq!(
+            whole("(?<y>\\d{4})-\\k<y>", "", "2024-2024").as_deref(),
+            Some("2024-2024")
+        );
         assert_eq!(whole("\\d+(?=px)", "", "10em 20px").as_deref(), Some("20"));
-        assert_eq!(whole("\\d+(?!px|\\d)", "", "20px 30em").as_deref(), Some("30"));
+        assert_eq!(
+            whole("\\d+(?!px|\\d)", "", "20px 30em").as_deref(),
+            Some("30")
+        );
         assert_eq!(whole("(?<=\\$)\\d+", "", "cost $42").as_deref(), Some("42"));
-        assert_eq!(whole("(?<!\\$)\\b\\d+", "", "$42 17").as_deref(), Some("17"));
+        assert_eq!(
+            whole("(?<!\\$)\\b\\d+", "", "$42 17").as_deref(),
+            Some("17")
+        );
         let c = find("(a)|(b)", "", "b").unwrap();
         assert_eq!(c[1], None);
         assert_eq!(c[2].as_deref(), Some("b"));
@@ -980,13 +1016,23 @@ mod tests {
         assert_eq!(whole("(a*)*b", "", "aaab").as_deref(), Some("aaab"));
         assert_eq!(whole("(?:a?)+$", "", "aa").as_deref(), Some("aa"));
         let re = Regex::new("(a+)+$", "").unwrap();
-        let t: Vec<u16> = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab".encode_utf16().collect();
+        let t: Vec<u16> = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab"
+            .encode_utf16()
+            .collect();
         let mut steps = 0;
         assert!(re.exec(&t, 0, &mut steps).unwrap_err().contains("limit"));
     }
     #[test]
     fn errors() {
-        for p in ["(", "a)", "*a", "[b-a]", "a{3,1}", "(?<1x>a)", "\\k<nope>(?<a>x)"] {
+        for p in [
+            "(",
+            "a)",
+            "*a",
+            "[b-a]",
+            "a{3,1}",
+            "(?<1x>a)",
+            "\\k<nope>(?<a>x)",
+        ] {
             assert!(Regex::new(p, "").is_err(), "{p}");
         }
         assert!(Regex::new("a", "gg").is_err());
