@@ -2,7 +2,7 @@
 
 **An independent Rust browser for older PCs, powered by Dexter Engine.**
 
-**Dexter-E-002** · Windows x64 local JavaScript preview · Native retest pending
+**Dexter-E-003** · Windows x64 local JavaScript preview with DOM events · Native retest pending
 
 [Start here](START-HERE.md) · [Build and checks](handoff/BUILD.md) · [Security scope](security/README.md)
 

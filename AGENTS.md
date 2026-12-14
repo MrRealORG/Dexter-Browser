@@ -28,7 +28,7 @@ Use the [checks appropriate to the change](contributing/README.md). Update task 
 
 ### Latest handoff
 
-2026-12-15 · Builder · Dexter-E-002. The owner's request for JavaScript starts a separate experimental local scripting track. See [build evidence](handoff/BUILD.md), [runtime coverage](crates/dexter-js/README.md) and [security scope](security/README.md). Review the Windows demo, timer and independent local fixture before extending the interpreter. Keep remote execution disabled, new pages isolated from previous script state and the renderer independent. D07 native review and D08 measurements remain open.
+2026-12-15 · Builder · Dexter-E-003. Language, DOM events and damage repaint on the local scripting track. See [build evidence](handoff/BUILD.md), [runtime coverage](crates/dexter-js/README.md) and [security scope](security/README.md). Builder checks pass on Linux aarch64 with 298 tests and 311 Node-matched scripts. Review keyboard events and samples/events.html on Windows before extending further. Keep remote execution disabled, new pages isolated from previous script state and the renderer independent. D07 native review and D08 measurements remain open.
 
 ### Handoff template
 

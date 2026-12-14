@@ -2,11 +2,11 @@
 
 [Project home](../README.md) · [Engine](../engine/README.md) · [Browser](../browser/README.md)
 
-## E-002 local script boundary
+## E-002 local script boundary, extended in E-003
 
-Only the included demo runs automatically. Opening HTML from disk leaves scripts inert until an explicit Run JS command. Use only files you wrote or trust. Inline classic scripts can change literal text and classes of registered elements, receive direct clicks, log a line and schedule bounded timers. They have no network, storage, host file or native-call bindings. Script code runs in the application process. Limits reduce runaway work but do not isolate hostile code. Local navigation and returning to the reader drop the scripting session. See [limits](../crates/dexter-js/README.md).
+Only the included demo runs automatically. Opening HTML from disk leaves scripts inert until an explicit Run JS command. Use only files you wrote or trust. Inline classic scripts can change literal text and classes of registered elements, receive clicks, keydown and submit events, log a line and schedule bounded timers. E-003 widens the language and event surface but adds no host capability: no network, storage, file, clipboard, navigation or native binding. Keyboard events reach script only while a local session runs, and never from the address field. Script errors are catchable, but budget errors always end the task and roll it back. They have no network, storage, host file or native-call bindings. Script code runs in the application process. Limits reduce runaway work but do not isolate hostile code. Local navigation and returning to the reader drop the scripting session. See [limits](../crates/dexter-js/README.md).
 
-## D-001 HTTPS reader boundary retained in E-002
+## D-001 HTTPS reader boundary retained in E-003
 
 The hosted reader is separate from the original offline milestone. Only use trusted public HTML. The helper runs with the user's privileges. It is a separate process for fault containment, not a sandbox. Avoid sensitive URLs, personal files, sign-ins, banking, unknown links and untrusted documents.
 

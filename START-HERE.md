@@ -1,6 +1,8 @@
-# Dexter E-002 · Try local JavaScript
+# Dexter E-003 · Try local JavaScript and DOM events
 
 Extract the Windows x64 ZIP and launch Dexter.exe. Orbit kit opens automatically. Choose Radio beacon and Dust sensor for 8 kg. Add Survey camera to go over the limit. Clear payload resets the page. F12 shows the log. Open samples/meteor.html and select Run JS for the previous demo.
+
+New in E-003: use Ctrl+O to open samples/events.html and select Run JS. Click the four checklist steps or press keys 1 to 4. Request launch is a form submit button. It reports the open steps until all four are done. Reset and the R key clear the list. Only the changed rows repaint.
 
 Use Ctrl+O to open samples/timer.html and select Run JS. Start the ten-second countdown, pause, resume and reset it. Change pages during the countdown. No old timer should update the next document. F5 reloads a local file with scripting off. Only enable [the supported subset](crates/dexter-js/README.md) for files you trust.
 
