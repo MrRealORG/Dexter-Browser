@@ -2,6 +2,7 @@
 //! native calls, dynamic code execution or ambient access to a browser host.
 mod builtins;
 mod heap;
+mod regex;
 mod syntax;
 use heap::{Cell, Job};
 use std::{
