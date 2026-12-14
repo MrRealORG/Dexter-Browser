@@ -152,6 +152,11 @@ impl Page {
         self.current.as_ref().map(|c| &c.2)
     }
 
+    /// The display list of the most recent layout, without laying out.
+    pub fn current_display_list(&self) -> Option<&DisplayList> {
+        self.current.as_ref().map(|c| &c.3)
+    }
+
     /// The display list for the current layout.
     pub fn display_list(&mut self, width: u32, height: u32) -> Result<&DisplayList, LayoutError> {
         self.ensure(width, height)?;
