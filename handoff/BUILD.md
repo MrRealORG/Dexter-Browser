@@ -15,7 +15,7 @@ No new runtime dependencies. Vendor tree and Cargo.lock unchanged. No custom Git
 
 ## Results
 
-Linux aarch64 builder (rustc 1.100.1, Node 22.23.5) results: 298 default tests pass plus the separate loopback TLS test, 311 of 311 compared scripts match Node (E-002: 104), and both host and Windows target Clippy checks pass. The 760 by 630 Orbit kit run reset to identical pixels after 1,000 simulated clicks with 15,740 KiB child peak RSS (E-002: 16,316 KiB on x86-64, not directly comparable). The unsigned Windows x64 executable is 3,859,968 bytes with SHA-256 3c804b215710036bce44e2fbd1e5c8b41ac8b6798235d19268e12cedeec51f97.
+Linux aarch64 builder (rustc 1.100.1, Node 22.23.5) results: 297 default tests pass, the separate loopback TLS test passes through tools/test_https.py, 311 of 311 compared scripts match Node (E-002: 104), and both host and Windows target Clippy checks pass. The 760 by 630 Orbit kit run reset to identical pixels after 1,000 simulated clicks with 15,740 KiB child peak RSS (E-002: 16,316 KiB on x86-64, not directly comparable). The unsigned Windows x64 executable is 3,859,968 bytes with SHA-256 3c804b215710036bce44e2fbd1e5c8b41ac8b6798235d19268e12cedeec51f97.
 
     cargo fetch --locked
     cargo fmt --all -- --check
@@ -27,6 +27,10 @@ Linux aarch64 builder (rustc 1.100.1, Node 22.23.5) results: 298 default tests p
     cargo build --release --offline --locked -p dexter-window
     python3 tools/repeat_orbit.py target/release/dexter-window
     cargo build --profile desktop --offline --locked -p dexter-window --target x86_64-pc-windows-gnu
+
+## Native Windows CI
+
+GitHub Actions run 49419815991 on windows-latest (image windows-2025-vs2026 20261207.335.1, MSVC, rustc 1.100.1) at commit a1db072 passed every step: format, Clippy, 297 release tests with the loopback TLS test ignored, 311 of 311 scripts matching Node, the portable desktop build and the window self-test with exit code 0. The MSVC executable was 4,087,808 bytes with SHA-256 8061574a0c06955dbbfbd12ecfb520dd75fef5df906df7effede67045b03cc74. This build differs from the packaged GNU cross build. The first CI runs found two real portability defects, now fixed: HTML and text fixtures were checked out with CRLF on Windows, and the Node comparison wrote cp1252 pipes.
 
 ## Not verified on a physical Windows PC
 
