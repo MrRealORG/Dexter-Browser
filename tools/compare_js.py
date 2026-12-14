@@ -72,7 +72,7 @@ const esc = s => s.replace(/\\\\/g,'\\\\\\\\').replace(/\\n/g,'\\\\n');
 })();
 """
 def output(cmd, text):
-    return subprocess.run(cmd, cwd=ROOT, input=text, text=True, check=True,
+    return subprocess.run(cmd, cwd=ROOT, input=text, text=True, encoding="utf-8", check=True,
                           stdout=subprocess.PIPE, timeout=300).stdout.splitlines()
 
 if __name__ == "__main__":
