@@ -261,6 +261,98 @@ impl DisplayList {
     }
 
     /// The operations in paint order.
+    /// Find painted text containing `query`, ignoring case. Runs on one
+    /// baseline are joined with a single space where they are separated, so
+    /// phrases match across words. Each match is a rectangle in page layout
+    /// units, in paint order. At most `limit` results are returned.
+    pub fn find(&self, query: &str, limit: usize) -> Vec<Rect> {
+        let needle: Vec<char> = query
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .chars()
+            .flat_map(char::to_lowercase)
+            .collect();
+        let mut out = vec![];
+        if needle.is_empty() {
+            return out;
+        }
+        // One searchable line: characters with their glyph, or None for a
+        // separator between runs.
+        let mut line: Vec<(char, Option<(Glyph, Rect)>)> = vec![];
+        let mut baseline = None;
+        let flush = |line: &mut Vec<(char, Option<(Glyph, Rect)>)>, out: &mut Vec<Rect>| {
+            let mut i = 0;
+            while i + needle.len() <= line.len() && out.len() < limit {
+                if line[i..i + needle.len()]
+                    .iter()
+                    .map(|c| c.0)
+                    .eq(needle.iter().copied())
+                {
+                    let glyphs = line[i..i + needle.len()].iter().filter_map(|c| c.1);
+                    let (mut x0, mut x1, mut y0, mut y1) = (Lu::MAX, Lu::MIN, Lu::MAX, Lu::MIN);
+                    for (g, b) in glyphs {
+                        x0 = x0.min(g.x);
+                        x1 = x1.max(g.x.saturating_add(g.advance));
+                        y0 = y0.min(b.y);
+                        y1 = y1.max(b.bottom());
+                    }
+                    if x0 < x1 {
+                        out.push(Rect {
+                            x: x0,
+                            y: y0,
+                            w: x1 - x0,
+                            h: y1 - y0,
+                        });
+                    }
+                    i += needle.len();
+                } else {
+                    i += 1;
+                }
+            }
+            line.clear();
+        };
+        for item in &self.items {
+            let DisplayItem::Text {
+                glyphs,
+                bounds,
+                baseline: base,
+                ..
+            } = item
+            else {
+                continue;
+            };
+            let run = &self.glyphs[glyphs.start as usize..glyphs.end as usize];
+            if baseline != Some(*base) {
+                flush(&mut line, &mut out);
+                baseline = Some(*base);
+            }
+            for g in run {
+                // Layout drops collapsible spaces, leaving a gap in x.
+                if let Some((_, Some((prev, _)))) = line.last()
+                    && g.x > prev.x.saturating_add(prev.advance)
+                {
+                    line.push((' ', None));
+                }
+                let c = if g.ch.is_whitespace() {
+                    ' '
+                } else {
+                    g.ch.to_lowercase().next().unwrap_or(g.ch)
+                };
+                if c == ' ' && line.last().is_some_and(|l| l.0 == ' ') {
+                    continue;
+                }
+                line.push((c, Some((*g, *bounds))));
+            }
+            if out.len() >= limit {
+                return out;
+            }
+        }
+        flush(&mut line, &mut out);
+        out
+    }
+
+    /// Operations in paint order.
     pub fn items(&self) -> &[DisplayItem] {
         &self.items
     }

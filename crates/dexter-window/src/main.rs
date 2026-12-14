@@ -1,9 +1,15 @@
 //! Dexter's single-document desktop host. Only native.rs calls Windows.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod find;
 mod fonts;
+// Portable session logic for the Windows adapter, tested on every platform.
+#[cfg_attr(not(windows), allow(dead_code))]
+mod history;
 #[cfg(windows)]
 mod native;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod privacy;
 mod script;
 mod web;
 
@@ -41,6 +47,10 @@ struct Host {
     /// Rows changed by the last paint: None for the whole frame,
     /// Some((top, 0)) when nothing changed.
     dirty: Option<(u32, u32)>,
+    /// Active find-in-page search.
+    search: Option<find::Find>,
+    /// Highlights changed, so the whole frame must be presented again.
+    overlay_dirty: bool,
     error: Option<String>,
 }
 
@@ -57,6 +67,8 @@ impl Host {
             paints: 0,
             renders: 0,
             dirty: None,
+            search: None,
+            overlay_dirty: false,
             error: None,
         })
     }
@@ -67,6 +79,7 @@ impl Host {
         self.view.replace(page);
         self.path = path;
         self.js = None;
+        self.search = None;
         self.pixels.clear();
         self.error = None;
         Ok(())
@@ -96,6 +109,14 @@ impl Host {
         let update = self.view.update().map_err(|e| e.to_string())?;
         if matches!(update, Update::Idle | Update::Suspended) {
             self.dirty = Some((0, 0));
+            if std::mem::take(&mut self.overlay_dirty)
+                && let Some(frame) = self.view.frame()
+                && self.pixels.len() == frame.pixels().len()
+            {
+                frame.copy_bgra(&mut self.pixels, frame.width() as usize * 4);
+                self.draw_highlights();
+                self.dirty = None;
+            }
             return Ok(());
         }
         self.renders += 1;
@@ -103,6 +124,7 @@ impl Host {
         // Convert only the repainted rows of an incremental update.
         if let Update::Damage { top, rows, .. } = update
             && self.pixels.len() == frame.pixels().len()
+            && self.search.is_none()
         {
             let stride = frame.width() as usize * 4;
             let range = top as usize * stride..(top + rows) as usize * stride;
@@ -131,6 +153,9 @@ impl Host {
         if !frame.copy_bgra(&mut self.pixels, frame.width() as usize * 4) {
             return Err("Invalid presentation stride".into());
         }
+        self.overlay_dirty = false;
+        self.refresh_matches();
+        self.draw_highlights();
         self.error = None;
         Ok(())
     }
@@ -231,12 +256,42 @@ fn main() -> Result<(), String> {
             return std::fs::write(out, h.view.frame().ok_or("Missing frame")?.to_png())
                 .map_err(|e| e.to_string());
         }
+        if path == "--find" {
+            // Render a local page with find highlights, stepping to a match.
+            let query = args.next().ok_or("Specify the text to find")?;
+            let file = args.next().ok_or("Specify local HTML path")?;
+            let out = args.next().ok_or("Specify PNG output path")?;
+            let mut h = Host::new(Some(file.into()))?;
+            h.resize(760, 630);
+            h.paint()?;
+            let count = h.find(&query);
+            let step: usize = args
+                .next()
+                .map_or(Ok(1), |s| s.parse())
+                .map_err(|_| "Invalid match number")?;
+            for _ in 1..step {
+                h.find_next(true);
+            }
+            h.paint()?;
+            match h.find_status() {
+                Some((i, n, _)) if n > 0 => println!("{count} matches, showing {i} of {n}"),
+                _ => println!("No matches"),
+            }
+            return write_presented(&h, &out);
+        }
         let mut page = if path == "--reader-preview" {
             let data = std::fs::read(args.next().ok_or("Specify local reader fixture")?)
                 .map_err(|e| e.to_string())?;
             fonts::page(web::display(&web::reader(&data)?)?)
         } else if path.starts_with("https://") {
-            let (u, html) = web::isolated(&web::address(&path)?)?;
+            let (target, report) = web::navigate(&path)?;
+            if report != privacy::Report::default() {
+                println!(
+                    "Removed {} tracking parameters, skipped {} redirect wrappers",
+                    report.params, report.unwrapped
+                );
+            }
+            let (u, html) = web::isolated(&target)?;
             println!("Read {}", u.domain().unwrap_or(""));
             fonts::page(web::display(&html)?)
         } else {
@@ -256,6 +311,17 @@ fn main() -> Result<(), String> {
     rehearsal()?;
     println!("Portable host checks passed. The graphical window requires Windows.");
     Ok(())
+}
+
+// Write the presented pixels, including find highlights, as a PNG.
+#[cfg(not(windows))]
+fn write_presented(h: &Host, out: &str) -> Result<(), String> {
+    let mut rgba = h.pixels.clone();
+    for px in rgba.as_chunks_mut::<4>().0 {
+        px.swap(0, 2);
+    }
+    let png = dexter_engine::png::encode_rgba(h.width, h.height, &rgba);
+    std::fs::write(out, png).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

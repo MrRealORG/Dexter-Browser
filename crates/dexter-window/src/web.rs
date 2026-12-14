@@ -24,6 +24,23 @@ pub fn address(input: &str) -> Result<Url, String> {
     };
     checked(url.map_err(|_| "Invalid address")?)
 }
+/// Parse an address, unwrap redirect shims, strip tracking parameters and
+/// refuse known tracker hosts before any request is made.
+pub fn navigate(input: &str) -> Result<(Url, crate::privacy::Report), String> {
+    let (url, report) = crate::privacy::sanitize(address(input)?);
+    Ok((guard(url)?, report))
+}
+// Re-check a sanitized URL, including every redirect hop.
+fn guard(url: Url) -> Result<Url, String> {
+    let url = checked(url)?;
+    if crate::privacy::blocked(&url) {
+        return Err(format!(
+            "Blocked {}: a known tracking or advertising host. Dexter never contacts it.",
+            url.host_str().unwrap_or("")
+        ));
+    }
+    Ok(url)
+}
 fn checked(mut u: Url) -> Result<Url, String> {
     if u.scheme() != "https"
         || !u.username().is_empty()
@@ -132,7 +149,8 @@ fn request(mut url: Url, make: impl Fn(Duration) -> ureq::Agent) -> Result<(Url,
                 .get("Location")
                 .and_then(|s| s.to_str().ok())
                 .ok_or("Missing redirect destination")?;
-            url = checked(url.join(loc).map_err(|_| "Invalid redirect")?)?;
+            let next = checked(url.join(loc).map_err(|_| "Invalid redirect")?)?;
+            url = guard(crate::privacy::sanitize(next).0)?;
             continue;
         }
         if !res.status().is_success() {
@@ -318,9 +336,10 @@ impl Writer {
                 && href.len() <= 4096
                 && !href.is_empty()
                 && !href.starts_with('#')
+                && let Some(href) = crate::privacy::clean_href(href)
             {
                 self.html.push_str(" href=\"");
-                escape(href, &mut self.html);
+                escape(&href, &mut self.html);
                 self.html.push('"');
             }
             self.html.push('>');
@@ -561,6 +580,34 @@ mod tests {
         assert_eq!(link(&p, x, y, 0), Some("/next?q=1&x=2"));
         assert!(link(&p, x, y, 1000).is_none());
         assert!(display(&reader(b"<script>a()</script>").unwrap()).is_err());
+    }
+    #[test]
+    fn reader_links_are_private() {
+        let body = reader(
+            br#"<p><a href="https://news.example/s?id=4&utm_medium=social&fbclid=z">story</a>
+            <a href="https://www.google.com/url?q=https%3A%2F%2Fexample.org%2F">shim</a>
+            <a href="https://ad.doubleclick.net/c?x=1">ad</a></p>"#,
+        )
+        .unwrap();
+        assert!(
+            body.contains("href=\"https://news.example/s?id=4\""),
+            "{body}"
+        );
+        assert!(body.contains("href=\"https://example.org/\""));
+        assert!(!body.contains("doubleclick") && body.contains("ad"));
+    }
+    #[test]
+    fn navigation_is_sanitized_before_any_request() {
+        let (u, r) = navigate("example.com/p?utm_source=x&q=1").unwrap();
+        assert_eq!(u.as_str(), "https://example.com/p?q=1");
+        assert_eq!(r.params, 1);
+        let e = navigate("https://www.googletagmanager.com/gtm.js?id=1").unwrap_err();
+        assert!(e.starts_with("Blocked www.googletagmanager.com"), "{e}");
+        // A shim cannot smuggle a non-public or plain HTTP destination.
+        assert!(navigate("https://www.google.com/url?q=https%3A%2F%2Flocalhost%2F").is_err());
+        let (u, _) =
+            navigate("https://l.facebook.com/l.php?u=https%3A%2F%2Fexample.net%2F").unwrap();
+        assert_eq!(u.as_str(), "https://example.net/");
     }
 }
 

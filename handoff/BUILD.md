@@ -1,21 +1,19 @@
-# Dexter E-003 · Builder handoff
+# Dexter E-004 · Builder handoff
 
-E-003 extends the E-002 local scripting track. It is cross-compiled and needs independent Windows QA. Start with the packaged Check-Dexter.cmd, then samples/events.html, Orbit kit, the older samples and public HTTPS navigation. Keep remote scripts disabled. [Previous build](BUILD-E-002.md) · [Test log](evidence/E-003.log).
+E-004 adds privacy by default, find in page and session history to the E-003 build. It is cross-compiled and needs independent Windows QA. Start with the packaged Check-Dexter.cmd, then Ctrl+F on samples/article.html, Back and Forward across two HTTPS pages, and F12 counters after following a search result link. Keep remote scripts disabled. [Previous build](BUILD-E-003.md) · [Test log](evidence/E-004.log).
 
 ## Changes
 
-- **Language.** crates/dexter-js/src/syntax.rs is a new parser: template literals, automatic semicolon insertion, destructuring, spread and rest, default parameters, classes with inheritance and fields, try/catch/finally, labels, switch, for-of and for-in, optional chaining, nullish and logical assignment, bitwise operators and number literal forms. lib.rs evaluates with statement completions instead of return values only. builtins.rs adds JavaScript number formatting, Math, strings, JSON, Map, Set, error types, `new Promise` and the Promise combinators. heap.rs adds 30 array methods, a stable sort, collections, promise settlement rules and a collector that tolerates released scopes.
-- **Exceptions and budgets.** Thrown values are catchable. Interpreter type errors become catchable TypeError or ReferenceError objects. Step, depth, heap, scope and size limits contain the word limit and are never catchable. A native stack budget of 512 KiB backs the 320 frame depth guard, so debug builds and 1 MiB Windows threads stop with an error instead of a stack overflow. Call and block frames without closures are released on exit.
-- **DOM events.** Registered elements record their nearest registered ancestor. Dispatch runs capture, target and bubble phases to the document, with once, capture, removal, stopPropagation, stopImmediatePropagation and preventDefault. The host targets the nearest registered element of a click, remembers it as the keyboard focus and sends keydown to it or the document. A submit button inside a registered form dispatches submit after an unprevented click. Windows maps named keys from WM_KEYDOWN and printable characters from WM_CHAR. Script can prevent scrolling keys. The address field never reaches script.
-- **Damage repaint.** Viewport::edit keeps the previous display list when the retained frame matches it. The next update repaints only rows whose paint operations changed and reports Update::Damage. Clip changes, canvas changes, pending scroll, resize and clamped scroll positions fall back to full paint. The host converts only damaged rows to BGRA and the Windows adapter invalidates only those rows. tests/e03_incremental.rs compares every damaged frame with a full raster, including 60 seeded random edits.
-- **Comparison corpus.** tools/data/js-corpus.txt holds 207 reviewed programs. tools/compare_js.py now runs the E-002 cases and the corpus through Node and check_scripts, comparing the last console line of each program with newlines escaped. Node is a development reference only.
-- **Samples and CI.** fixtures/events.html is a launch checklist using delegation, a Set, templates, exceptions, keyboard and submit events. .github/workflows/windows.yml runs format, Clippy, release tests, the Node comparison, the portable build and the window self-test on windows-latest. DEXTER_NO_DIALOGS keeps unattended self-test failures from opening a modal dialog.
+- **Privacy by default.** crates/dexter-window/src/privacy.rs runs before every network request and on every redirect hop. Known redirect wrappers (Google /url, Facebook l.php, Reddit out links, YouTube /redirect, LinkedIn and Tumblr redirects) are unwrapped to their HTTPS destination, so the wrapper host never sees the click. 44 tracking query parameters and prefixes (utm_, fbclid, gclid, mc_eid and similar) are stripped while other parameters keep their order. 71 tracker and advertising hosts and paths are refused outright, including when a redirect points at one. Links in reader pages are cleaned the same way. The rules are compiled in: no list download, no telemetry, no per-user state. F12 shows session counters for unwrapped redirects, stripped parameters and blocked requests.
+- **Find in page.** crates/dexter-window/src/find.rs searches the painted text runs of the current layout, case-insensitively, in paint order. Highlights are drawn over the presented pixels only, so the document, layout and engine frame are never changed and find works in the reader and in local pages with or without scripts. Ctrl+F puts `find: ` in the address field; Enter searches and scrolls to the first match, F3 and Shift+F3 step through matches, Esc clears. The CLI takes `--find TEXT` for headless checks. Page::current_display_list exposes the last display list without a new layout. tests/e04_find.rs covers match order and case.
+- **History.** crates/dexter-window/src/history.rs keeps an in-memory back and forward stack for HTTPS navigation, at most 32 entries each way, cleared when a local document opens. The toolbar gains a Forward button; Alt+Left and Alt+Right go back and forward.
+- **Benchmark.** tools/bench.py runs the release CLI on each local sample seven times and prints median process start to written frame and peak RSS. Builder numbers only, not a comparison with another browser.
 
-No new runtime dependencies. Vendor tree and Cargo.lock unchanged. No custom GitHub handling. Remote scripts stay disabled and the HTTPS reader still has no script entry point.
+No new runtime dependencies. Vendor tree and Cargo.lock unchanged. Remote scripts stay disabled and the HTTPS reader still has no script entry point.
 
 ## Results
 
-Linux aarch64 builder (rustc 1.100.1, Node 22.23.5) results: 297 default tests pass, the separate loopback TLS test passes through tools/test_https.py, 311 of 311 compared scripts match Node (E-002: 104), and both host and Windows target Clippy checks pass. The 760 by 630 Orbit kit run reset to identical pixels after 1,000 simulated clicks with 15,740 KiB child peak RSS (E-002: 16,316 KiB on x86-64, not directly comparable). The unsigned Windows x64 executable is 3,859,968 bytes with SHA-256 3c804b215710036bce44e2fbd1e5c8b41ac8b6798235d19268e12cedeec51f97.
+Linux aarch64 builder (rustc 1.100.1, Node 22.23.5): 310 default tests pass (E-003: 297) with the loopback TLS test passing separately through tools/test_https.py, 311 of 311 compared scripts match Node, and host and Windows target Clippy checks pass. Orbit kit child peak RSS 15,416 KiB (E-003: 15,740 KiB). tools/bench.py: median 13.0 to 14.1 ms from process start to written frame on the static samples, 16.0 ms for the scripted Orbit demo, 10.7 to 12.6 MiB peak RSS per page. The unsigned Windows x64 GNU executable is 3,898,880 bytes with SHA-256 968b46f7bf8cb8f76cfc5720955502b0390e6d03ce41732af36aea613918a7ae.
 
     cargo fetch --locked
     cargo fmt --all -- --check
@@ -26,16 +24,17 @@ Linux aarch64 builder (rustc 1.100.1, Node 22.23.5) results: 297 default tests p
     python3 tools/compare_js.py
     cargo build --release --offline --locked -p dexter-window
     python3 tools/repeat_orbit.py target/release/dexter-window
+    python3 tools/bench.py target/release/dexter-window
     cargo build --profile desktop --offline --locked -p dexter-window --target x86_64-pc-windows-gnu
 
 ## Native Windows CI
 
-GitHub Actions run 49419815991 on windows-latest (image windows-2025-vs2026 20261207.335.1, MSVC, rustc 1.100.1) at commit a1db072 passed every step: format, Clippy, 297 release tests with the loopback TLS test ignored, 311 of 311 scripts matching Node, the portable desktop build and the window self-test with exit code 0. The MSVC executable was 4,087,808 bytes with SHA-256 8061574a0c06955dbbfbd12ecfb520dd75fef5df906df7effede67045b03cc74. This build differs from the packaged GNU cross build. The first CI runs found two real portability defects, now fixed: HTML and text fixtures were checked out with CRLF on Windows, and the Node comparison wrote cp1252 pipes.
+See the windows workflow run on the e-004 pull request: format, Clippy, release tests, Node comparison, portable desktop build and window self-test on windows-latest.
 
 ## Not verified on a physical Windows PC
 
-Keyboard delivery through WM_KEYDOWN and WM_CHAR, partial InvalidateRect presentation, focus after clicks and the events sample have only builder tests and the windows-latest CI run, which has no human at the keyboard. Check-Dexter.cmd exercises resize, scroll, minimize, restore and a demo click, not keyboard events. Fonts, DPI scaling and timing on the owner's PC remain unobserved. D07 native review and D08 measurements remain open.
+Ctrl+F, F3, Esc and Alt+Left/Right delivery, highlight presentation, Forward button layout and the F12 counters have builder tests and the windows-latest CI self-test only. Real-world redirect wrappers change over time; the unwrapping rules were checked against unit cases, not live sites.
 
 ## Known gaps
 
-Regular expressions, getters and setters, private members, generators, async functions, modules, Symbol, Date and sparse arrays are absent. querySelector accepts #id only and window is undefined. Escape is reserved by the address bar. Damage is computed per row band, not per rectangle, and a reflow that shifts content repaints everything below it. Native Windows input checks come next, then broader selectors and form controls.
+Regular expressions, getters and setters, generators, async functions, modules, Symbol, Date and sparse arrays are absent. querySelector accepts #id only. Find matches within one text run, so a phrase split across inline elements is not found. History is per window and in memory; there are no tabs. Tracker rules are a fixed compiled list without updates.

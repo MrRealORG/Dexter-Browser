@@ -26,7 +26,12 @@ fn host<T>(f: impl FnOnce(&mut Host) -> T) -> T {
     STATE.with_borrow_mut(|cell| f(cell.as_mut().expect("window lifetime")))
 }
 
-use super::{fonts, web};
+use super::{
+    fonts,
+    history::{History, Step},
+    privacy::Totals,
+    web,
+};
 use std::sync::mpsc::{self, Receiver};
 use url::Url;
 use windows_sys::Win32::UI::Controls::{EM_SETCUEBANNER, EM_SETLIMITTEXT, EM_SETSEL};
@@ -39,14 +44,32 @@ const DONE: u32 = WM_APP + 9;
 type Reply = Result<(Url, String), String>;
 #[derive(Default)]
 struct Browser {
-    current: Option<Url>,
-    history: Vec<Url>,
-    pending: Option<(Receiver<Reply>, bool)>,
+    history: History,
+    pending: Option<(Receiver<Reply>, Step)>,
+}
+thread_local! {
+    // Session privacy counters survive local document changes.
+    static PRIVACY: RefCell<Totals> = RefCell::default();
 }
 thread_local! {static WEB:RefCell<Browser>=RefCell::default();}
 
 fn current() -> Option<Url> {
-    WEB.with_borrow(|b| b.current.clone())
+    WEB.with_borrow(|b| b.history.current.clone())
+}
+// Resolve an address with the privacy rules and count what they removed.
+fn navigate(input: &str) -> Result<Url, String> {
+    match web::navigate(input) {
+        Ok((url, report)) => {
+            PRIVACY.with_borrow_mut(|p| p.add(report));
+            Ok(url)
+        }
+        Err(e) => {
+            if e.starts_with("Blocked") {
+                PRIVACY.with_borrow_mut(|p| p.blocked = p.blocked.saturating_add(1));
+            }
+            Err(e)
+        }
+    }
 }
 
 fn controls(hwnd: HWND) -> Result<(), String> {
@@ -55,6 +78,7 @@ fn controls(hwnd: HWND) -> Result<(), String> {
     unsafe {
         for (kind, label, id, extra, ex) in [
             (w!("BUTTON"), w!("Back"), BACK, 0, 0),
+            (w!("BUTTON"), w!("Fwd"), FORWARD, 0, 0),
             (
                 w!("EDIT"),
                 w!(""),
@@ -93,7 +117,8 @@ fn controls(hwnd: HWND) -> Result<(), String> {
             GetDlgItem(hwnd, ADDRESS),
             EM_SETCUEBANNER,
             1,
-            w!("Enter an HTTPS address, e.g. example.com").cast::<u16>() as isize,
+            w!("HTTPS address, or find: text  (trackers blocked, no cookies)").cast::<u16>()
+                as isize,
         );
         let mut r = RECT::default();
         GetClientRect(hwnd, &mut r);
@@ -106,8 +131,9 @@ fn move_controls(hwnd: HWND, width: i32) {
     unsafe {
         let input = GetDlgItem(hwnd, ADDRESS);
         if !input.is_null() {
-            MoveWindow(GetDlgItem(hwnd, BACK as i32), 5, 5, 52, 28, 1);
-            MoveWindow(input, 62, 6, (width - 121).max(1), 26, 1);
+            MoveWindow(GetDlgItem(hwnd, BACK as i32), 5, 5, 46, 28, 1);
+            MoveWindow(GetDlgItem(hwnd, FORWARD as i32), 54, 5, 40, 28, 1);
+            MoveWindow(input, 99, 6, (width - 158).max(1), 26, 1);
             MoveWindow(GetDlgItem(hwnd, GO as i32), width - 54, 5, 49, 28, 1);
         }
     }
@@ -146,13 +172,17 @@ fn go(hwnd: HWND) -> Result<(), String> {
             buf.len() as i32,
         )
     };
-    start(
-        hwnd,
-        web::address(&String::from_utf16_lossy(&buf[..n as usize]))?,
-        false,
-    )
+    let text = String::from_utf16_lossy(&buf[..n as usize]);
+    if let Some(query) = text.trim_start().strip_prefix("find:") {
+        host(|h| h.find(query.trim()));
+        reset_bar(hwnd);
+        title_find(hwnd);
+        invalidate(hwnd);
+        return Ok(());
+    }
+    start(hwnd, navigate(&text)?, Step::New)
 }
-fn start(hwnd: HWND, u: Url, back: bool) -> Result<(), String> {
+fn start(hwnd: HWND, u: Url, back: Step) -> Result<(), String> {
     if WEB.with_borrow(|b| b.pending.is_some()) {
         return Err("A request is already loading.".into());
     }
@@ -201,23 +231,13 @@ fn complete(hwnd: HWND) -> Result<(), String> {
     host(|h| {
         h.path = None;
         h.js = None;
+        h.search = None;
         h.view.replace(page);
         h.pixels.clear();
         h.error = None;
     });
-    WEB.with_borrow_mut(|b| {
-        if back {
-            b.history.pop();
-        } else if let Some(old) = b.current.take()
-            && old != url
-        {
-            if b.history.len() >= 32 {
-                b.history.remove(0);
-            }
-            b.history.push(old);
-        }
-        b.current = Some(url);
-    });
+    WEB.with_borrow_mut(|b| b.history.commit(back, url));
+    PRIVACY.with_borrow_mut(|p| p.documents = p.documents.saturating_add(1));
     reset_bar(hwnd);
     invalidate(hwnd);
     Ok(())
@@ -238,7 +258,7 @@ fn follow(hwnd: HWND, lp: LPARAM) -> Result<(), String> {
     let href = host(|h| web::link(h.view.page(), x, y, h.view.scroll_y()).map(str::to_owned));
     if let Some(link) = href {
         let target = base.join(&link).map_err(|_| "Invalid link")?;
-        start(hwnd, web::address(target.as_str())?, false)?;
+        start(hwnd, navigate(target.as_str())?, Step::New)?;
     }
     Ok(())
 }
@@ -265,6 +285,28 @@ const SAMPLE: usize = 3;
 const INFO: usize = 4;
 const DEMO: usize = 5;
 const RUN: usize = 6;
+const FORWARD: usize = 7;
+const FIND: usize = 8;
+const FIND_NEXT: usize = 9;
+const FIND_PREVIOUS: usize = 10;
+
+fn title_find(hwnd: HWND) {
+    let text = host(|h| match h.find_status() {
+        Some((i, n, q)) if n > 0 => format!(
+            "Find \u{201c}{q}\u{201d}  {i} of {n}  |  F3 next, Shift+F3 previous, Esc clears"
+        ),
+        Some((_, _, q)) => format!("Find \u{201c}{q}\u{201d}  no matches"),
+        None => String::new(),
+    });
+    if text.is_empty() {
+        title(hwnd);
+        return;
+    }
+    // SAFETY: Win32 copies the temporary string synchronously.
+    unsafe {
+        SetWindowTextW(hwnd, wide(&format!("{text}  |  Dexter")).as_ptr());
+    }
+}
 
 fn choose(hwnd: HWND) -> Result<Option<PathBuf>, String> {
     let mut file = vec![0u16; 32768];
@@ -317,7 +359,28 @@ fn title(hwnd: HWND) {
 }
 
 fn command(hwnd: HWND, id: usize) -> Result<(), String> {
-    if matches!(id, GO | BACK | RELOAD | SAMPLE | OPEN | DEMO | RUN) {
+    if id == FIND {
+        // Reuse the address field: "find: text" then Enter searches.
+        // SAFETY: the edit control is a live child of hwnd.
+        unsafe {
+            let input = GetDlgItem(hwnd, ADDRESS);
+            SetWindowTextW(input, wide("find: ").as_ptr());
+            SetFocus(input);
+            SendMessageW(input, EM_SETSEL, 6, 6);
+        }
+        return Ok(());
+    }
+    if id == FIND_NEXT || id == FIND_PREVIOUS {
+        if host(|h| h.find_next(id == FIND_NEXT)).is_some() {
+            title_find(hwnd);
+            invalidate(hwnd);
+        }
+        return Ok(());
+    }
+    if matches!(
+        id,
+        GO | BACK | FORWARD | RELOAD | SAMPLE | OPEN | DEMO | RUN
+    ) {
         unsafe {
             SetFocus(hwnd);
         }
@@ -337,14 +400,28 @@ fn command(hwnd: HWND, id: usize) -> Result<(), String> {
     }
     let path = match id {
         GO => return go(hwnd),
-        BACK => {
-            let previous = WEB.with_borrow(|b| b.history.last().cloned());
-            if let Some(url) = previous {
-                return start(hwnd, url, true);
+        BACK | FORWARD => {
+            let target = WEB.with_borrow(|b| {
+                if id == BACK {
+                    b.history.back_target().cloned()
+                } else {
+                    b.history.forward_target().cloned()
+                }
+            });
+            if let Some(url) = target {
+                return start(
+                    hwnd,
+                    url,
+                    if id == BACK {
+                        Step::Back
+                    } else {
+                        Step::Forward
+                    },
+                );
             }
             return Ok(());
         }
-        RELOAD if current().is_some() => return start(hwnd, current().unwrap(), false),
+        RELOAD if current().is_some() => return start(hwnd, current().unwrap(), Step::Reload),
         OPEN => match choose(hwnd)? {
             Some(p) => Some(p),
             None => return Ok(()),
@@ -356,13 +433,14 @@ fn command(hwnd: HWND, id: usize) -> Result<(), String> {
             let dpi = unsafe { GetDpiForWindow(hwnd) };
             let info = host(|h| {
                 format!(
-                    "Dexter E-003  /  JavaScript preview\nDPI {dpi}  /  1 CSS px per client pixel\nPaint events {}   Renders {}   Layouts {}\nScroll {} px   BGRA bytes {}\nConsole  {}\n{}\n\nCtrl+L   HTTPS address  |  Ctrl+O   Local HTML\nF5   Reload\nHome / End   Jump\nPage Up / Down   Scroll\nF12   Show these counters",
+                    "Dexter E-004  /  Private by default\nDPI {dpi}  /  1 CSS px per client pixel\nPaint events {}   Renders {}   Layouts {}\nScroll {} px   BGRA bytes {}\nConsole  {}\n{}\n{}\n\nCtrl+L   HTTPS address  |  Ctrl+O   Local HTML\nCtrl+F   Find  |  F3 / Shift+F3   Next / previous match\nAlt+Left / Alt+Right   Back / Forward\nF5   Reload\nHome / End   Jump\nPage Up / Down   Scroll\nF12   Show these counters",
                     h.paints,
                     h.renders,
                     h.view.page().layout_count(),
                     h.view.scroll_y(),
                     h.pixels.len(),
                     h.console(),
+                    PRIVACY.with_borrow(Totals::summary),
                     h.error.as_deref().unwrap_or("")
                 )
             });
@@ -588,6 +666,12 @@ unsafe extern "system" fn window(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
                     script_key(hwnd, &c.to_string());
                 }
             }
+            WM_SYSKEYDOWN if matches!(wp as u16, VK_LEFT | VK_RIGHT) => {
+                let id = if wp as u16 == VK_LEFT { BACK } else { FORWARD };
+                if let Err(e) = command(hwnd, id) {
+                    message(hwnd, &e);
+                }
+            }
             WM_KEYDOWN => {
                 if let Some(name) = key_name(wp as u16)
                     && GetKeyState(i32::from(VK_CONTROL)) >= 0
@@ -598,6 +682,9 @@ unsafe extern "system" fn window(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
                 let id = match wp as u16 {
                     VK_F5 => RELOAD,
                     VK_F12 => INFO,
+                    VK_F3 if GetKeyState(i32::from(VK_SHIFT)) < 0 => FIND_PREVIOUS,
+                    VK_F3 => FIND_NEXT,
+                    VK_F if GetKeyState(i32::from(VK_CONTROL)) < 0 => FIND,
                     VK_O if GetKeyState(i32::from(VK_CONTROL)) < 0 => OPEN,
                     VK_HOME | VK_END | VK_UP | VK_DOWN | VK_PRIOR | VK_NEXT | VK_SPACE => {
                         host(|h| match wp as u16 {
@@ -801,10 +888,16 @@ pub(super) fn run() -> Result<(), String> {
                         if key == VK_ESCAPE {
                             reset_bar(hwnd);
                             SetFocus(hwnd);
+                            if host(|h| h.find_status().is_some()) {
+                                host(|h| h.find(""));
+                                title(hwnd);
+                                invalidate(hwnd);
+                            }
                             continue;
                         }
                         if msg.hwnd != hwnd
-                            && ((ctrl && key == VK_O) || matches!(key, VK_F5 | VK_F12))
+                            && ((ctrl && matches!(key, VK_O | VK_F))
+                                || matches!(key, VK_F3 | VK_F5 | VK_F12))
                         {
                             SendMessageW(hwnd, WM_KEYDOWN, msg.wParam, msg.lParam);
                             continue;

@@ -211,6 +211,7 @@ impl Host {
         self.view = view;
         self.js = Some(session);
         self.path = None;
+        self.search = None;
         self.pixels.clear();
         self.error = None;
         Ok(())
