@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Launch checklist</title>
+<style>
+body { margin: 24px; font-family: sans-serif; background: #f4f6fb; color: #1d2433 }
+h1 { font-size: 26px; margin: 0 0 8px }
+#board { background: white; border: 1px solid #c8d0e0; padding: 12px 16px }
+.item { padding: 6px 8px; margin: 4px 0; background: #eef2fa }
+.item.done { background: #d6f5dd; color: #1f6b35 }
+#status { font-weight: bold; margin-top: 12px }
+.ready { color: #1f6b35 }
+#keys { color: #555; margin-top: 8px }
+button { margin-right: 8px }
+</style>
+</head>
+<body>
+<h1>Launch checklist</h1>
+<p>Select Run JS, then click each step. Press keys 1 to 4 to toggle steps, or R to reset.</p>
+<form id="board">
+<p class="item" id="fuel">1. Fuel loaded</p>
+<p class="item" id="nav">2. Navigation aligned</p>
+<p class="item" id="comms">3. Comms check</p>
+<p class="item" id="crew">4. Crew strapped in</p>
+<button id="go">Request launch</button><button id="reset" type="button">Reset</button>
+</form>
+<p id="status">0 of 4 steps complete</p>
+<p id="keys">Last key: none</p>
+<script>
+const steps = ['fuel', 'nav', 'comms', 'crew'];
+const done = new Set();
+const status = document.getElementById('status');
+const keys = document.getElementById('keys');
+function render() {
+  for (const id of steps) {
+    document.getElementById(id).classList.toggle('done', done.has(id));
+  }
+  const left = steps.length - done.size;
+  status.textContent = left === 0 ? 'All steps complete. Ready for launch.' : `${done.size} of ${steps.length} steps complete`;
+  status.className = left === 0 ? 'ready' : '';
+}
+function toggle(id) {
+  if (done.has(id)) done.delete(id); else done.add(id);
+  render();
+}
+// One delegated listener on the form handles every step.
+document.getElementById('board').addEventListener('click', event => {
+  const id = event.target.id;
+  if (steps.includes(id)) toggle(id);
+});
+document.getElementById('reset').addEventListener('click', event => {
+  event.stopPropagation();
+  done.clear();
+  render();
+});
+document.getElementById('board').addEventListener('submit', event => {
+  event.preventDefault();
+  const missing = steps.filter(id => !done.has(id));
+  try {
+    if (missing.length) throw new Error(`Hold: ${missing.length} step${missing.length > 1 ? 's' : ''} open`);
+    status.textContent = 'Launch approved';
+  } catch (err) {
+    status.textContent = err.message;
+  }
+  console.log(status.textContent);
+});
+document.addEventListener('keydown', event => {
+  keys.textContent = `Last key: ${event.key}`;
+  const index = Number(event.key) - 1;
+  if (index >= 0 && index < steps.length) toggle(steps[index]);
+  if (event.key.toLowerCase() === 'r') { done.clear(); render(); }
+});
+render();
+</script>
+</body>
+</html>

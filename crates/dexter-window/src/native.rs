@@ -231,7 +231,7 @@ fn follow(hwnd: HWND, lp: LPARAM) -> Result<(), String> {
         let changed = host(|h| h.click(x, y))?;
         schedule(hwnd);
         if changed {
-            invalidate(hwnd)
+            refresh(hwnd)
         }
         return Ok(());
     };
@@ -248,6 +248,11 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 pub(super) fn message(hwnd: HWND, s: &str) {
+    // Unattended runs, such as CI self-tests, must never block on a dialog.
+    if std::env::var_os("DEXTER_NO_DIALOGS").is_some() {
+        eprintln!("{s}");
+        return;
+    }
     // SAFETY: caller passes the owning window or null. Text lives for the modal call.
     unsafe {
         MessageBoxW(hwnd, wide(s).as_ptr(), w!("Dexter Engine"), MB_OK);
@@ -351,7 +356,7 @@ fn command(hwnd: HWND, id: usize) -> Result<(), String> {
             let dpi = unsafe { GetDpiForWindow(hwnd) };
             let info = host(|h| {
                 format!(
-                    "Dexter E-002  /  JavaScript preview\nDPI {dpi}  /  1 CSS px per client pixel\nPaint events {}   Renders {}   Layouts {}\nScroll {} px   BGRA bytes {}\nConsole  {}\n{}\n\nCtrl+L   HTTPS address  |  Ctrl+O   Local HTML\nF5   Reload\nHome / End   Jump\nPage Up / Down   Scroll\nF12   Show these counters",
+                    "Dexter E-003  /  JavaScript preview\nDPI {dpi}  /  1 CSS px per client pixel\nPaint events {}   Renders {}   Layouts {}\nScroll {} px   BGRA bytes {}\nConsole  {}\n{}\n\nCtrl+L   HTTPS address  |  Ctrl+O   Local HTML\nF5   Reload\nHome / End   Jump\nPage Up / Down   Scroll\nF12   Show these counters",
                     h.paints,
                     h.renders,
                     h.view.page().layout_count(),
@@ -377,6 +382,69 @@ fn invalidate(hwnd: HWND) {
     // SAFETY: null means the full client area. Painting covers the background.
     unsafe {
         InvalidateRect(hwnd, null(), 0);
+    }
+}
+
+// Present now and invalidate only the rows an incremental update changed.
+fn refresh(hwnd: HWND) {
+    let dirty = host(|h| {
+        h.present();
+        (h.dirty, h.width)
+    });
+    match dirty {
+        (Some((_, 0)), _) => {}
+        (Some((top, rows)), width) => {
+            let rect = RECT {
+                left: 0,
+                top: BAR + top as i32,
+                right: width as i32,
+                bottom: BAR + (top + rows) as i32,
+            };
+            // SAFETY: the rectangle is copied synchronously.
+            unsafe {
+                InvalidateRect(hwnd, &rect, 0);
+            }
+        }
+        (None, _) => invalidate(hwnd),
+    }
+}
+
+fn key_name(vk: u16) -> Option<&'static str> {
+    Some(match vk {
+        VK_RETURN => "Enter",
+        VK_TAB => "Tab",
+        VK_BACK => "Backspace",
+        VK_DELETE => "Delete",
+        VK_LEFT => "ArrowLeft",
+        VK_RIGHT => "ArrowRight",
+        VK_UP => "ArrowUp",
+        VK_DOWN => "ArrowDown",
+        VK_HOME => "Home",
+        VK_END => "End",
+        VK_PRIOR => "PageUp",
+        VK_NEXT => "PageDown",
+        VK_SPACE => " ",
+        _ => return None,
+    })
+}
+
+// Offer a key to local script first. True when script prevented the default.
+fn script_key(hwnd: HWND, key: &str) -> bool {
+    if !host(|h| h.js.is_some()) {
+        return false;
+    }
+    match host(|h| h.key("keydown", key)) {
+        Ok((changed, prevented)) => {
+            schedule(hwnd);
+            if changed {
+                refresh(hwnd);
+            }
+            prevented
+        }
+        Err(e) => {
+            message(hwnd, &e);
+            false
+        }
     }
 }
 
@@ -467,7 +535,7 @@ unsafe extern "system" fn window(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
             WM_TIMER if wp == JS_TIMER => {
                 KillTimer(hwnd, JS_TIMER);
                 match host(|h| h.timer(None)) {
-                    Ok(true) => invalidate(hwnd),
+                    Ok(true) => refresh(hwnd),
                     Ok(false) => (),
                     Err(e) => message(hwnd, &e),
                 }
@@ -514,7 +582,19 @@ unsafe extern "system" fn window(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
                 host(|h| h.wheel((wp >> 16) as i16, lines));
                 redraw_if_pending(hwnd);
             }
+            WM_CHAR => {
+                let c = char::from_u32(wp as u32).filter(|c| !c.is_control() && *c != ' ');
+                if let Some(c) = c {
+                    script_key(hwnd, &c.to_string());
+                }
+            }
             WM_KEYDOWN => {
+                if let Some(name) = key_name(wp as u16)
+                    && GetKeyState(i32::from(VK_CONTROL)) >= 0
+                    && script_key(hwnd, name)
+                {
+                    return 0;
+                }
                 let id = match wp as u16 {
                     VK_F5 => RELOAD,
                     VK_F12 => INFO,

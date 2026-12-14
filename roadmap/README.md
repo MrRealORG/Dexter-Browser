@@ -6,7 +6,7 @@ The next milestone is **Dexter Engine 0.1.0**. It ends when a local page renders
 
 The owner confirmed that C-001 opened the sample on Windows. D-001 adds outline text and an opt-in HTTPS reader on a separate experimental track. Full D07 acceptance and D08 target measurements are still outstanding. See [current review](../handoff/BUILD.md).
 
-E-002 is in builder review. The separate [local interpreter](../crates/dexter-js/README.md) handles click and timer callbacks, literal text and class changes, and full viewport updates. Native Windows input checks and a language conformance corpus come next. Remote JavaScript remains out of scope.
+E-003 is in builder review. The [local interpreter](../crates/dexter-js/README.md) now covers most everyday ES2015–ES2022 syntax, a standard library subset, and DOM events with capture and bubbling for click, keydown and submit. Edits repaint only damaged rows. A 300-case Node comparison corpus runs with the builder checks. Native Windows input checks remain open. Remote JavaScript remains out of scope.
 
 ## Work queue
 

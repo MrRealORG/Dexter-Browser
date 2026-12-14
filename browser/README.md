@@ -2,7 +2,7 @@
 
 [Project home](../README.md) · [Engine](../engine/README.md) · [Release plan](../roadmap/README.md)
 
-The Windows host now includes local files, a small address field and experimental HTTPS reading. E-002 starts with an interactive offline demo and adds Run JS for trusted local files. [Try E-002](../START-HERE.md). The original C-001 desktop window was observed running by the owner. Native checks of the new build are pending.
+The Windows host now includes local files, a small address field and experimental HTTPS reading. E-002 started with an interactive offline demo and Run JS for trusted local files. E-003 adds keyboard and form events, a launch checklist sample and damage repaint. [Try E-003](../START-HERE.md). The original C-001 desktop window was observed running by the owner. Native checks of the new build are pending.
 
 ## The first browser preview
 

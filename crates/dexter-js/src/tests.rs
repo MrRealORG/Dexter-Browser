@@ -293,3 +293,132 @@ fn index_key_order() {
         "0/2/9/4294967294/z/02/4294967295/a",
     );
 }
+#[test]
+fn deep_recursion_fits_one_mebibyte_stack() {
+    // Windows gives the UI thread 1 MiB. Hitting the depth guard must
+    // return an error long before the native stack is exhausted.
+    let worker = std::thread::Builder::new()
+        .stack_size(1 << 20)
+        .spawn(|| {
+            let mut r = setup();
+            let ok = r.run("function f(n){ return n<=1?1:n*f(n-1); } console.log(f(20));");
+            // Unoptimized frames are larger, so debug builds may stop earlier.
+            if !cfg!(debug_assertions) || ok.is_ok() {
+                ok.unwrap();
+                assert_eq!(r.log(), "2432902008176640000");
+            }
+            let mut r = setup();
+            let e = r
+                .run("function g(n){ return g(n+1)+1; } g(0);")
+                .unwrap_err();
+            assert!(e.contains("depth limit"), "{e}");
+            let mut r = setup();
+            let e = r
+                .run("const o={}; o.f=()=>{ try { return [o.f()].map(x=>x)[0]; } finally {} }; o.f();")
+                .unwrap_err();
+            assert!(e.contains("limit"), "{e}");
+        })
+        .unwrap();
+    worker.join().unwrap();
+}
+#[test]
+fn e003_language_features() {
+    check(
+        "class A{constructor(n){this.n=n;} get2(){return this.n*2;}} class B extends A{get2(){return super.get2()+1;}} const {n, ...rest}={n:new B(4).get2(), a:1}; console.log(`${n}|${Object.keys(rest)}`, [...'ab'].length, 2**10, null ?? 'd');",
+        "9|a 2 1024 d",
+    );
+    check(
+        "let out=[]; for (const [k,v] of new Map([['a',1]])) out.push(k+v); try { null.x; } catch ({name}) { out.push(name); } finally { out.push('f'); } console.log(out.join());",
+        "a1,TypeError,f",
+    );
+    check(
+        r#"const s=new Set([3,1,3]); console.log(JSON.stringify({s:[...s], t:'x"y'}), JSON.parse('[1,{"a":null}]')[1].a);"#,
+        r#"{"s":[3,1],"t":"x\"y"} null"#,
+    );
+}
+#[test]
+fn uncaught_errors_roll_back_and_name_the_value() {
+    let mut r = setup();
+    let e = r
+        .run("document.getElementById('out').textContent='x'; throw new RangeError('too far');")
+        .unwrap_err();
+    assert_eq!(e, "Uncaught RangeError: too far");
+    assert_eq!(r.edits().count(), 0);
+    let e = r.run("throw {a:1}").unwrap_err();
+    assert_eq!(e, "Uncaught object");
+}
+#[test]
+fn budgets_cannot_be_caught() {
+    for src in [
+        "try { while(true){} } catch (e) { console.log('caught'); }",
+        "function f(){ try { f(); } catch (e) { f(); } } f();",
+        "try { let a=[]; while(true) a.push({}); } catch (e) {}",
+        "let p=Promise.resolve(); function loop(){ p=p.then(loop); } try { loop(); } catch(e) {}",
+    ] {
+        let mut r = setup();
+        let e = r.run(src).unwrap_err();
+        assert!(e.contains("limit"), "{src}: {e}");
+        assert_eq!(r.log(), "");
+    }
+}
+#[test]
+fn new_collections_are_bounded() {
+    for src in [
+        "const m=new Map(); for(let i=0;;i++) m.set(i,i);",
+        "let s='x'; for(;;) s=s.concat(s);",
+        "'ab'.repeat(5000);",
+        "'x'.padStart(9000);",
+        "JSON.parse('['.repeat(40)+']'.repeat(40));",
+        "const a=[]; a.push(a); const b={a}; let deep=b; for(let i=0;i<40;i++) deep={deep}; JSON.stringify(deep);",
+        "Array(600);",
+        "[...Array(500).fill(1), ...Array(20).fill(2)];",
+        "`${'x'.repeat(8000)}${'y'.repeat(800)}`;",
+        "let o={}; for(let i=0;;i++) o['k'+i]=i;",
+    ] {
+        assert!(setup().run(src).is_err(), "{src}")
+    }
+}
+#[test]
+fn closures_free_frames_without_captures() {
+    let mut r = setup();
+    // 600 calls exceed nothing because non-capturing frames are released.
+    r.run("function sq(x){ const y=x*x; return y; } let t=0; for(let i=0;i<600;i++){ t+=sq(i); } console.log(t);")
+        .unwrap();
+    assert_eq!(r.log(), "71820100");
+    assert!(r.scopes.len() < 8, "{}", r.scopes.len());
+}
+#[test]
+fn stale_event_objects_are_inert() {
+    let mut r = setup();
+    r.run("let saved; document.getElementById('go').addEventListener('click', e=>{ saved=e; });")
+        .unwrap();
+    r.click("go").unwrap();
+    r.run("console.log(saved.type, saved.target); saved.preventDefault();")
+        .unwrap();
+    assert_eq!(r.log(), "undefined undefined");
+}
+#[test]
+fn dispatch_phases_and_document_listeners() {
+    let mut r = Runtime::default();
+    r.register_child("outer", Some(""), "", None).unwrap();
+    r.register_child("inner", Some(""), "", Some("outer"))
+        .unwrap();
+    assert!(r.register_child("x", None, "", Some("missing")).is_err());
+    r.run("let log=[]; const o=document.getElementById('outer'); const i=document.getElementById('inner'); o.addEventListener('ping', e=>log.push('o-capture'), {capture:true}); o.addEventListener('ping', e=>log.push('o-bubble')); i.addEventListener('ping', e=>log.push('i')); document.addEventListener('ping', e=>{ log.push('doc'); console.log(log.join(), e.target.id, e.currentTarget===document); e.preventDefault(); });").unwrap();
+    assert!(r.reaches("inner", "ping"));
+    assert!(!r.reaches("inner", "pong"));
+    assert!(r.dispatch("inner", EventInit::new("ping")).unwrap());
+    assert_eq!(r.log(), "o-capture,i,o-bubble,doc inner true");
+    let quiet = EventInit {
+        bubbles: false,
+        cancelable: false,
+        ..EventInit::new("ping")
+    };
+    r.run("log=[];").unwrap();
+    assert!(!r.dispatch("inner", quiet).unwrap());
+    r.run("console.log(log.join());").unwrap();
+    assert_eq!(r.log(), "o-capture,i");
+    r.run("i.dispatchEvent(new Event('ping', {bubbles:true}));")
+        .unwrap();
+    assert!(r.log().starts_with("o-capture,i,o-capture,i,o-bubble,doc"));
+}

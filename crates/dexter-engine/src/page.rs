@@ -223,12 +223,21 @@ impl Page {
     }
 }
 
+/// A display list with the viewport size it was built for.
+pub(crate) type Retained = (u32, u32, DisplayList);
+
 impl Page {
-    pub(crate) fn edit(&mut self, changes: &[crate::DomEdit<'_>]) -> Result<bool, &'static str> {
+    /// Apply edits. On change, return the previous display list and its size
+    /// so a retained frame can be repainted incrementally. The previous
+    /// layout tree is dropped immediately.
+    pub(crate) fn edit(
+        &mut self,
+        changes: &[crate::DomEdit<'_>],
+    ) -> Result<Option<Option<Retained>>, &'static str> {
         if !self.doc.apply(changes)? {
-            return Ok(false);
+            return Ok(None);
         }
-        self.current = None;
+        let old = self.current.take().map(|(w, h, _, list)| (w, h, list));
         self.styles = compute_styles_with(&self.doc, &self.limits.style);
         self.boxes = BoxTree::build_with(
             &self.doc,
@@ -236,6 +245,6 @@ impl Page {
             self.metrics.as_ref(),
             &self.limits.layout,
         );
-        Ok(true)
+        Ok(Some(old))
     }
 }

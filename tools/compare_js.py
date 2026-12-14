@@ -37,32 +37,57 @@ for n in range(1,21):
         f"let x={n};const p={{get(){{return this.x;}}}};const y=Object.create(p);y.x=x;console.log(y.get()*2%7);",
         f"let x={n};while(x>1){{x-=2;}}console.log(x===0?'even':'odd');",
     ])
-# Each program owns its lexical bindings and logs exactly once. Drain jobs
-# before moving to the next case. The inputs above are reviewed source.
+# The reviewed E-003 corpus. A line ending in " \\" continues on the next
+# line, so automatic semicolon insertion and multi-line templates are covered.
+def corpus():
+    cases, pending = [], None
+    for line in (ROOT / "tools/data/js-corpus.txt").read_text(encoding="utf-8").splitlines():
+        if pending is None and (not line.strip() or line.startswith("#")):
+            continue
+        if line.endswith(" \\"):
+            pending = (pending + "\n" if pending is not None else "") + line[:-1]
+            continue
+        cases.append((pending + "\n" if pending is not None else "") + line)
+        pending = None
+    return cases
+CASES.extend(corpus())
+
+# Each program owns its lexical bindings and its last console line is
+# compared. Drain jobs before moving to the next case. Newlines inside a
+# logged line are escaped so every case occupies one output line.
 NODE = """
 const fs = require('node:fs');
-const scripts = JSON.parse(fs.readFileSync(0,'utf8'));
+const util = require('node:util');
+const scripts = fs.readFileSync(0,'utf8').split('\\0').slice(0,-1);
+let last = [];
+console.log = (...args) => { last[last.length-1] = util.format(...args); };
+const esc = s => s.replace(/\\\\/g,'\\\\\\\\').replace(/\\n/g,'\\\\n');
 (async () => {
   for (const source of scripts) {
-    Function('"use strict";'+source)();
+    last.push('');
+    try { Function('"use strict";'+source)(); } catch (e) { last[last.length-1] = 'Error'; }
     await new Promise(resolve=>setImmediate(resolve));
   }
+  process.stdout.write(last.map(esc).join('\\n')+'\\n');
 })();
 """
 def output(cmd, text):
-    return subprocess.run(cmd, cwd=ROOT, input=text, text=True, check=True,
-                          stdout=subprocess.PIPE, timeout=120).stdout.splitlines()
+    return subprocess.run(cmd, cwd=ROOT, input=text, text=True, encoding="utf-8", check=True,
+                          stdout=subprocess.PIPE, timeout=300).stdout.splitlines()
 
 if __name__ == "__main__":
-    reference = output(["node","-e",NODE], json.dumps(CASES))
+    payload = "".join(c + "\0" for c in CASES)
+    reference = output(["node","-e",NODE], payload)
     result = output(["cargo","run","--quiet","--release","--locked","--offline",
-                     "-p","dexter-js","--example","check_scripts"],"\n".join(CASES)+"\n")
+                     "-p","dexter-js","--example","check_scripts"], payload)
     if len(reference)!=len(CASES) or len(result)!=len(CASES):
-        raise SystemExit("Unexpected output count")
+        raise SystemExit(f"Unexpected output count {len(reference)} {len(result)} {len(CASES)}")
     mismatches = 0
     for src,a,b in zip(CASES,reference,result):
+        if b.startswith("Error") and a == "Error":
+            continue
         if a!=b:
-            print(src, "Node",repr(a),"Dexter",repr(b))
+            print(src, "\n  Node  ",repr(a),"\n  Dexter",repr(b))
             mismatches+=1
     print(f"{len(CASES)-mismatches}/{len(CASES)} selected local scripts matched Node")
     raise SystemExit(bool(mismatches))
