@@ -1,0 +1,239 @@
+# E-003 language corpus. One reviewed program per line, each logging once.
+# Lines starting with # are comments. Compared with Node by tools/compare_js.py.
+# --- numbers and formatting
+console.log(0.1+0.2, 1e21, 1e-7, 123456789012345680000, -0.000001, 2**53);
+console.log(1/3, 100/3, 5e-324, 1.7976931348623157e308, -1e-7, 0.000001);
+console.log((1234.5678).toFixed(2), (0.5).toFixed(0), (2.5).toFixed(0), (1.005).toFixed(2), (-1.5).toFixed(0));
+console.log((255).toString(16), (255).toString(2), (-255).toString(36), (0.5).toString(2), (10).toString());
+console.log((123.456).toPrecision(4), (0.00001234).toPrecision(2), (1e21).toPrecision(3), (5).toPrecision(3));
+console.log(0x1F, 0o17, 0b101, 1_000_000, .5, 5., 1e3, 2E-2);
+console.log(Number('  12  '), Number(''), Number('0x10'), Number('1e3'), Number('abc'), Number('Infinity'), Number(null), Number(true));
+console.log(parseInt('42px'), parseInt('ff', 16), parseInt('0x1A'), parseInt('  -7.9'), parseInt('z'), parseInt('101', 2));
+console.log(parseFloat('3.14abc'), parseFloat('.5'), parseFloat('-1e2x'), parseFloat('x1'), parseFloat('Infinityx'));
+console.log(isNaN('abc'), isNaN('12'), Number.isNaN('abc'), isFinite('5'), Number.isFinite('5'), Number.isInteger(5.0), Number.isInteger(5.5));
+console.log(Number.MAX_SAFE_INTEGER, Number.EPSILON>0, Number.isSafeInteger(2**53), Number.MIN_SAFE_INTEGER);
+console.log(7%3, -7%3, 7%-3, 5.5%2, 2**10, 2**-1, (-8)**(1/3));
+console.log(5&3, 5|3, 5^3, ~5, 1<<31, -16>>2, -16>>>28, 2**32|0);
+console.log(0/0, 1/0, -1/0, Math.sign(-3), Math.sign(0), typeof NaN);
+console.log((1e21).toFixed(2), (12345.6789).toLocaleString(), (1234567).toLocaleString(), (0.1).toFixed(20));
+# --- Math
+console.log(Math.max(1,5,3), Math.min(), Math.max(), Math.max(1,NaN), Math.abs(-4.5), Math.floor(-1.5), Math.ceil(-1.5));
+console.log(Math.round(2.5), Math.round(-2.5), Math.round(0.49999999999999994), Math.trunc(-4.7), Math.sqrt(16), Math.cbrt(27));
+console.log(Math.hypot(3,4), Math.pow(2,8), Math.PI.toFixed(5), Math.E.toFixed(3), Math.log2(8), Math.log10(1000));
+console.log(Math.atan2(1,1).toFixed(4), Math.sin(0), Math.cos(0), Math.exp(0), Math.fround(5.5), Math.clz32(1));
+console.log([3,1,2].map(Math.sqrt).map(x=>x.toFixed(2)).join(' '));
+# --- strings
+console.log('abc'.toUpperCase(), 'ÄBC'.toLowerCase(), '  hi  '.trim()+'|', '  hi  '.trimStart()+'|', '  hi  '.trimEnd()+'|');
+console.log('hello'.slice(1,3), 'hello'.slice(-3), 'hello'.slice(2,-1), 'hello'.substring(3,1), 'hello'.substr(1,2));
+console.log('hello'.indexOf('l'), 'hello'.lastIndexOf('l'), 'hello'.indexOf('z'), 'hello'.includes('ell'), 'hello'.startsWith('he'), 'hello'.endsWith('lo'));
+console.log('a,b,,c'.split(','), 'abc'.split(''), 'a b c'.split(' ', 2), 'abc'.split());
+console.log('5'.padStart(3,'0'), 'ab'.padEnd(5,'xy'), 'ab'.padStart(1), 'x'.repeat(3), 'ab'.concat('cd', 1, null));
+console.log('aaa'.replace('a','b'), 'aaa'.replaceAll('a','b'), 'a-b-c'.replace('-', m=>'['+m+']'), 'abc'.replace('', '_'));
+console.log('abc'.charAt(1), 'abc'.charAt(9)==='', 'abc'.charCodeAt(0), 'abc'.at(-1), '😀'.codePointAt(0), '😀'.charCodeAt(0));
+console.log(String.fromCharCode(72,105), String.fromCodePoint(128512), 'abc'[1], 'abc'[5], 'abc'.length, '😀'.length);
+console.log('b'.localeCompare('a'), 'a'.localeCompare('a'), 'a'<'b', 'B'<'a', '10'<'9', 10<9);
+console.log(`plain`, `a${1+2}b`, `${'x'}${'y'}`, `nested ${`inner ${2*3}`}`, `obj ${[1,2]}`);
+console.log(`line1 \
+line2`.split('\n').length, `\u0041\x42\u{43}`, 'tab\there'.length, '\'q\'', "\"d\"");
+console.log(String(123), String(null), String(undefined), String(true), String([1,[2,3]]), String({}));
+console.log('abc' + 1 + 2, 1 + 2 + 'abc', '3' * '4', '10' / 2, '5' - 2, +'', -'3', +true);
+console.log('Hello World'.split(' ').map(w=>w[0]).join(''), 'racecar'.split('').reverse().join('')==='racecar');
+# --- equality and coercion
+console.log(null==undefined, null===undefined, NaN==NaN, 0==-0, 0===-0, '1'==1, true==1, 'true'==true);
+console.log([]+[], []+{}, [1]==1, [1,2]=='1,2', null==0, undefined==0, ''==0, '0'==false);
+console.log(typeof 1, typeof 'a', typeof true, typeof undefined, typeof null, typeof {}, typeof [], typeof (()=>1), typeof Math, typeof missingName);
+console.log(!!'', !!'0', !!0, !!NaN, !![], !!{}, !!null, !!-1);
+console.log(1 < 2 < 3, 3 > 2 > 1, '2' > 1, 'a' > 1, null >= 0, undefined >= 0);
+# --- operators
+console.log(null ?? 'd', 0 ?? 'd', '' || 'e', 0 || null || 'z', 1 && 2 && 3, undefined?.x, null?.[0]);
+let a=null; a ??= 5; let b=1; b ||= 7; let c=1; c &&= 9; console.log(a,b,c);
+let x=5; x **= 2; x %= 7; x <<= 2; x >>= 1; x |= 1; x &= 7; x ^= 2; console.log(x);
+let i=0; const r=[i++, i++, ++i, i--, --i]; console.log(r.join(), i);
+let n=(1,2,3); console.log(n, void 0, typeof void 0);
+const o={a:{b:{c:4}}}; console.log(o?.a?.b?.c, o.x?.y.z, o.a?.['b']?.c, o.f?.(), o.a.b.c?.toFixed(1));
+let k=0; const f=()=>{k++;return null;}; f()?.x.y.z; console.log(k);
+console.log('a' in {a:1}, 'b' in {a:1}, 0 in [5], 1 in [5], 'length' in [], 'toString' in {});
+console.log(delete ({a:1}).a, (()=>{const q={a:1,b:2};delete q.a;return Object.keys(q).join();})());
+# --- declarations, hoisting, scope
+console.log(hoisted(2)); function hoisted(v){return v*3;}
+var v1=1; { var v1=2; } console.log(v1);
+function vs(){ if(true){ var inner=4; } return inner; } console.log(vs());
+let s1=1; { let s1=2; { let s1=3; } } console.log(s1);
+const fs=[]; for(var j=0;j<3;j++){ fs.push(()=>j); } console.log(fs.map(g=>g()).join());
+const gs=[]; for(let j=0;j<3;j++){ gs.push(()=>j); } console.log(gs.map(g=>g()).join());
+let t=1, u=t+1, w=u*2; console.log(t,u,w);
+var p1; console.log(p1, typeof p1);
+console.log((function(){ return typeof inner2; function inner2(){} })());
+function outer(){ const z=1; function mid(){ return function(){ return z+1; }; } return mid()(); } console.log(outer());
+# --- automatic semicolon insertion
+let asi1 = 1 \
+let asi2 = 2 \
+console.log(asi1 + asi2)
+function asiRet(){ return \
+  5 } console.log(asiRet())
+let asi3 = 3 \
+asi3 \
+++ \
+asi3 \
+console.log(asi3)
+const asiArr = [1, 2] \
+const asiSum = asiArr \
+  .map(x => x * 2) \
+  .reduce((a, b) => a + b, 0) \
+console.log(asiSum)
+# --- control flow
+let out=''; for(let q=0;q<10;q++){ if(q%2) continue; if(q>6) break; out+=q; } console.log(out);
+let dw=0; do { dw++; } while(dw<5); console.log(dw);
+let wh=10; while(true){ wh--; if(wh<3) break; } console.log(wh);
+outerLoop: for(let q=0;q<3;q++){ for(let z=0;z<3;z++){ if(z==1) continue outerLoop; if(q==2) break outerLoop; console.log(q,z); } }
+function sw(x){ switch(x){ case 1: return 'one'; case 2: case 3: return 'few'; default: return 'many'; } } console.log(sw(1),sw(3),sw(9));
+function fall(x){ let s=''; switch(x){ case 'a': s+='a'; case 'b': s+='b'; break; case 'c': s+='c'; } return s; } console.log(fall('a'),fall('b'),fall('c'),fall('d')+'|');
+function sd(x){ switch(x){ default: return 'd'; case 1: return 'one'; } } console.log(sd(1), sd(2));
+let cnt=0; for(const ch of 'héllo') cnt++; console.log(cnt);
+let keys=[]; for(const kk in {b:1,a:2,1:3}) keys.push(kk); console.log(keys.join());
+let sum=0; for(const [kk,vv] of Object.entries({a:1,b:2})) sum+=vv; console.log(sum);
+let lbl=0; block: { lbl=1; break block; lbl=2; } console.log(lbl);
+const cond = 5 > 3 ? 'yes' : 'no'; const nested = 1 ? 2 ? 'a' : 'b' : 'c'; console.log(cond, nested);
+# --- functions
+function def(a, b = a * 2, c = b + 1){ return [a,b,c].join(); } console.log(def(1), def(1,5), def(1,undefined,0));
+function rest(first, ...others){ return first + ':' + others.length + ':' + others.join('-'); } console.log(rest(1,2,3,4), rest(9));
+const add=(...nums)=>nums.reduce((s,v)=>s+v,0); console.log(add(), add(1,2,3), add(...[4,5,6]));
+function named(){} const anon=function(){}; const arrow=()=>{}; console.log(named.name, anon.name, arrow.name, ((a,b)=>1).length);
+const counter=(()=>{let c=0;return {inc:()=>++c,get:()=>c};})(); counter.inc(); counter.inc(); console.log(counter.get());
+function fact(n){ return n<=1?1:n*fact(n-1); } console.log(fact(10), fact(20));
+function fib(n){ let a=0,b=1; for(let i=0;i<n;i++){ [a,b]=[b,a+b]; } return a; } console.log(fib(30), fib(50));
+const compose=(...fns)=>x=>fns.reduceRight((v,f)=>f(v),x); console.log(compose(x=>x+1,x=>x*2)(5));
+function thisTest(){ return this; } console.log(thisTest()===undefined);
+const objm={v:3, m(){ return this.v; }, a:()=>typeof this}; console.log(objm.m(), objm.a());
+function greet(greeting, punct){ return greeting + ', ' + this.name + punct; } console.log(greet.call({name:'Ann'}, 'Hi', '!'), greet.apply({name:'Bo'}, ['Yo','?']));
+const bound=greet.bind({name:'Cy'}, 'Hey'); console.log(bound('.'), bound('!'));
+const memo=(fn)=>{ const cache=new Map(); return n=>{ if(!cache.has(n)) cache.set(n, fn(n)); return cache.get(n); }; }; const sq=memo(x=>x*x); console.log(sq(4), sq(4), sq(5));
+const curry=a=>b=>c=>a+b+c; console.log(curry(1)(2)(3));
+function args3(a,b,c){ return [a,b,c].map(x=>x===undefined?'u':x).join(); } console.log(args3(1), args3(1,2,3,4));
+console.log((function(){ return 1; })(), (()=>({a:1}))().a, (x=>x)(7));
+# --- destructuring and spread
+const [d1, d2 = 10, ...d3] = [1, undefined, 3, 4]; console.log(d1, d2, d3.join());
+const {da, db: renamed, dc = 'def', ...drest} = {da:1, db:2, dx:3, dy:4}; console.log(da, renamed, dc, Object.keys(drest).join());
+const {deep: {inner: [first2]}} = {deep: {inner: [42]}}; console.log(first2);
+let sx=1, sy=2; [sx, sy] = [sy, sx]; console.log(sx, sy);
+function pt({x, y = 0} = {}){ return x + ',' + y; } console.log(pt({x:1}), pt({x:2,y:3}), pt());
+const [, second] = [1, 2, 3]; console.log(second);
+console.log([...'abc'].join('|'), [...[1,2], ...[3]].length, Math.max(...[1,9,3]));
+const merged={...{a:1,b:2}, ...{b:3,c:4}}; console.log(JSON.stringify(merged));
+const arrCopy=[1,[2,3]]; const shallow=[...arrCopy]; shallow[1].push(4); console.log(arrCopy[1].length, shallow===arrCopy);
+for (const {name, age = 0} of [{name:'a', age: 3}, {name:'b'}]) console.log(name + age);
+const {length} = 'hello'; console.log(length);
+const key2='dyn'; const comp={[key2+'1']: 1, [`k${2}`]: 2, ['x'+'y']() { return 3; }}; console.log(Object.keys(comp).join(), comp.xy());
+# --- arrays
+console.log([1,2,3].indexOf(2), [1,2,3].indexOf(4), [1,2,1].lastIndexOf(1), [NaN].indexOf(NaN), [NaN].includes(NaN));
+console.log([1,2,3,4,5].slice(1,3).join(), [1,2,3].slice(-2).join(), [1,2,3].concat(4,[5,6]).join());
+const sp=[1,2,3,4,5]; const removed=sp.splice(1,2,'a','b','c'); console.log(sp.join(), removed.join());
+console.log([3,1,10,2].sort().join(), [3,1,10,2].sort((a,b)=>a-b).join(), ['b','a','C'].sort().join());
+console.log([1,2,3].reverse().join(), [1,[2,[3,[4]]]].flat().length, [1,[2,[3,[4]]]].flat(Infinity).join());
+console.log([1,2,3].find(x=>x>1), [1,2,3].findIndex(x=>x>5), [1,2,3].some(x=>x>2), [1,2,3].every(x=>x>0), [].every(x=>false));
+console.log([1,2,3].findLast(x=>x<3), [1,2,3].findLastIndex(x=>x>5), [1,2,3].at(-1), [1,2,3].at(5));
+console.log(new Array(3).fill(0).join(), Array(2).length, Array.of(7).join(), Array.from('ab').join(), Array.from([1,2], x=>x*10).join());
+console.log(Array.from({length: 3}, (_, i) => i * i).join(), [..."hi"].map((c,i)=>c+i).join(''));
+console.log([1,2,3].reduceRight((a,b)=>a+'-'+b), [[1,2],[3]].flatMap(x=>x).join(), [1,2].flatMap(x=>[x,x*2]).join());
+const st=[1,2,3]; st.unshift(0); const sh=st.shift(); console.log(sh, st.join(), st.length);
+console.log([1,2,3].join(' + '), [null, undefined, 1].join('-'), [[1,2],[3]].toString(), String([]));
+const people=[{n:'b',a:2},{n:'a',a:2},{n:'c',a:1}]; people.sort((x,y)=>x.a-y.a); console.log(people.map(p=>p.n).join());
+console.log([5,1,4].toSorted().join(), [1,2].toReversed().join(), [...[1,2,3].keys()].join(), [...[7,8].entries()].map(e=>e.join(':')).join());
+const grid=[[1,2],[3,4]]; console.log(grid.map(row=>row.map(c=>c*2).join(' ')).join('/'));
+const freq={}; for(const ch of 'banana') freq[ch]=(freq[ch]||0)+1; console.log(JSON.stringify(freq));
+console.log([1,2,3,4].filter((x,i,arr)=>arr.indexOf(x)===i && x%2===0).map(String).join());
+let arrLen=[1,2,3]; arrLen.length=1; arrLen[3]=9; console.log(arrLen.length, arrLen.join());
+console.log(Array.isArray([]), Array.isArray({}), [] instanceof Array, [1,2] + '');
+# --- objects
+const ob={b:2,a:1}; console.log(Object.keys(ob).join(), Object.values(ob).join(), Object.entries(ob).map(([k,v])=>k+v).join());
+console.log(JSON.stringify(Object.assign({}, {a:1}, {b:2}, null)), JSON.stringify(Object.fromEntries([['x',1],['y',2]])));
+console.log(({a:1}).hasOwnProperty('a'), ({a:1}).hasOwnProperty('b'), Object.create({p:1}).hasOwnProperty('p'));
+console.log(Object.is(NaN, NaN), Object.is(0, -0), Object.is('a', 'a'), Object.getPrototypeOf(Object.create(null)));
+const proto={hi(){ return 'hi '+this.name; }}; const kid=Object.create(proto); kid.name='kid'; console.log(kid.hi(), 'hi' in kid, Object.keys(kid).join());
+const objToStr={toString(){ return 'custom'; }}; console.log(`${objToStr}`, objToStr + '!', String(objToStr));
+const valObj={valueOf(){ return 42; }}; console.log(valObj + 1, valObj * 2, valObj > 41);
+const nestedObj={x:{y:{z:1}}}; nestedObj.x.y.z++; nestedObj['x']['y'].w=2; console.log(JSON.stringify(nestedObj));
+console.log(({}).toString(), Object.keys('ab').join(), Object.keys([4,5]).join(), typeof Object.keys);
+const shorthand=1; const method={shorthand, get2(){return 2;}, 'quoted-key':3, 42:4}; console.log(method.shorthand, method.get2(), method['quoted-key'], method[42]);
+# --- JSON
+console.log(JSON.stringify({a:[1,'x',null,true],b:{c:undefined,d:()=>1},e:NaN}));
+console.log(JSON.stringify([undefined, ()=>1, Infinity]), JSON.stringify('he"l\nlo'), JSON.stringify(null), JSON.stringify(undefined));
+console.log(JSON.stringify({a:1,b:[1,2]}, null, 2).split('\n').length, JSON.stringify([1,[2]], null, '--').split('\n').join('|'));
+console.log(JSON.stringify({b:1,a:{d:1,c:2}},null,1).length);
+console.log(JSON.parse('{"a":[1,2,{"b":"c"}],"d":-1.5e2,"e":null,"f":true}').a[2].b, JSON.parse('"\\u0041\\n"').length, JSON.parse(' [1, 2 ] ').length);
+console.log(JSON.parse('{"x":1}').x, JSON.parse('3'), JSON.parse('"s"'), JSON.stringify(JSON.parse('{"k":[{},[]]}')));
+try { JSON.parse('{bad}'); } catch (e) { console.log(e.name); }
+try { const cyc={}; cyc.self=cyc; JSON.stringify(cyc); } catch (e) { console.log(e.name, e instanceof TypeError); }
+console.log(JSON.stringify({toJSON(){ return {y:2}; }}), JSON.stringify({date: {toJSON: () => 'D'}}));
+# --- exceptions
+try { throw new Error('boom'); } catch (e) { console.log(e.message, e.name, e instanceof Error, String(e)); }
+try { null.x; } catch (e) { console.log(e instanceof TypeError, e.name); }
+try { undefinedVariable; } catch (e) { console.log(e.name, e instanceof ReferenceError); }
+try { throw 'str'; } catch (e) { console.log(typeof e, e); }
+try { throw {code: 7}; } catch ({code}) { console.log(code); }
+function fin(){ try { return 'try'; } finally { console.log('finally ran'); } } fin();
+function fin2(){ try { throw 1; } catch (e) { return 'caught ' + e; } finally { } } console.log(fin2());
+let order=[]; try { try { throw new RangeError('r'); } finally { order.push('inner'); } } catch (e) { order.push(e.name); } console.log(order.join());
+try { const cc=1; cc=2; } catch (e) { console.log(e.name, e.message); }
+try { (void 0)(); } catch (e) { console.log(e.name); }
+try { new (class A {})().nope(); } catch (e) { console.log(e.name); }
+try { [].reduce((a,b)=>a); } catch (e) { console.log(e.name, e.message); }
+const err=new TypeError('bad type'); console.log(err.name, err.message, err instanceof Error, err instanceof TypeError, err instanceof RangeError);
+try { try { throw new Error('inner'); } catch (e) { throw new Error('outer: ' + e.message); } } catch (e) { console.log(e.message); }
+try {} catch {} finally { console.log('optional binding'); }
+console.log(new Error('x').toString(), String(new RangeError()), new Error().message === '');
+function thrower(){ throw new SyntaxError('syn'); } try { thrower(); } catch (e) { console.log(e.name + ':' + e.message); }
+try { 'x'.repeat(-1); } catch (e) { console.log(e.name); }
+let caught=0; for (let q=0;q<3;q++){ try { if (q===1) throw q; } catch (e) { caught+=10; continue; } finally { caught++; } } console.log(caught);
+# --- classes
+class Animal { constructor(name){ this.name=name; } speak(){ return this.name + ' makes a sound'; } } console.log(new Animal('Rex').speak());
+class Dog extends Animal { speak(){ return super.speak() + ' (woof)'; } } const dg=new Dog('Fido'); console.log(dg.speak(), dg instanceof Dog, dg instanceof Animal, dg.name);
+class Counter { count = 0; static instances = 0; constructor(){ Counter.instances++; } inc(){ this.count++; return this; } } new Counter(); const cn=new Counter().inc().inc(); console.log(cn.count, Counter.instances);
+class Shape { area(){ return 0; } toString(){ return `${this.constructor.name}(${this.area()})`; } } class Sq extends Shape { constructor(s){ super(); this.s=s; } area(){ return this.s**2; } } console.log(String(new Sq(3)), `${new Shape()}`);
+class Pt { constructor(x,y){ this.x=x; this.y=y; } static origin(){ return new Pt(0,0); } plus(o){ return new Pt(this.x+o.x, this.y+o.y); } } const pp=Pt.origin().plus(new Pt(2,3)); console.log(pp.x, pp.y, typeof Pt);
+class Base { constructor(){ this.kind='base'; } } class Derived extends Base { extra = 1; } const dv=new Derived(); console.log(dv.kind, dv.extra, Object.keys(dv).join());
+class MyErr extends Error { constructor(m){ super(m); this.name='MyErr'; } } try { throw new MyErr('custom'); } catch (e) { console.log(e.name, e.message, e instanceof MyErr, e instanceof Error, String(e)); }
+const Klass=class { m(){ return 1; } }; console.log(new Klass().m(), typeof Klass);
+class Stat { static count = 10; static next(){ return ++this.count; } } console.log(Stat.next(), Stat.next());
+class Chain { constructor(){ this.v=[]; } add(x){ this.v.push(x); return this; } } console.log(new Chain().add(1).add(2).v.join());
+class A1 { who(){ return 'A'; } } class B1 extends A1 { who(){ return 'B' + super.who(); } } class C1 extends B1 { who(){ return 'C' + super.who(); } } console.log(new C1().who());
+class Arrow { constructor(){ this.v=5; this.get=()=>this.v; } } const ga=new Arrow().get; console.log(ga());
+class Inh { static make(){ return new this(); } hi(){ return 'inh'; } } class Inh2 extends Inh {} console.log(Inh2.make().hi(), Inh2.make() instanceof Inh2);
+try { Animal('x'); } catch (e) { console.log(e.name); }
+# --- Map and Set
+const m=new Map([['a',1],['b',2]]); m.set('c',3).set('a',9); console.log(m.size, m.get('a'), m.has('z'), [...m.keys()].join(), [...m.values()].join());
+const s=new Set([1,2,2,3,1]); s.add(4); s.delete(1); console.log(s.size, [...s].join(), s.has(2), s.has(1));
+const m2=new Map(); m2.set(NaN,'nan').set(0,'zero'); console.log(m2.get(NaN), m2.get(-0), m2.size);
+const objKey={}; const m3=new Map([[objKey,'obj']]); console.log(m3.get(objKey), m3.get({}));
+let mm=''; new Map([[1,'a'],[2,'b']]).forEach((v,k)=>mm+=k+v); console.log(mm);
+const uniq=[...new Set('mississippi')].join(''); console.log(uniq);
+const m4=new Map([['x',1]]); for (const [k,v] of m4) console.log(k, v);
+const s2=new Set(['a']); s2.clear(); console.log(s2.size, new Set().has(undefined));
+console.log([...new Map([[1,2]]).entries()].join(), m instanceof Map, s instanceof Set, s instanceof Map);
+# --- promises and microtasks
+let po=[]; Promise.resolve(1).then(v=>{po.push(v); throw new Error('e');}).catch(e=>po.push(e.message)).then(()=>console.log(po.join()));
+new Promise(resolve=>resolve(5)).then(v=>console.log(v*2));
+new Promise((_, reject)=>reject(new Error('no'))).catch(e=>console.log('rejected', e.message));
+new Promise(()=>{ throw new TypeError('in executor'); }).catch(e=>console.log(e.name));
+let res2=[]; new Promise(r=>{ r(1); r(2); }).then(v=>{res2.push(v); console.log(res2.join());});
+Promise.all([1, Promise.resolve(2), new Promise(r=>r(3))]).then(v=>console.log(v.join()));
+Promise.all([Promise.resolve(1), Promise.reject('fail')]).catch(e=>console.log('all failed', e));
+Promise.allSettled([Promise.resolve(1), Promise.reject('x')]).then(r=>console.log(r.map(x=>x.status).join()));
+Promise.race([new Promise(()=>{}), Promise.resolve('fast')]).then(v=>console.log(v));
+Promise.any([Promise.reject(1), Promise.resolve(2)]).then(v=>console.log('any', v));
+Promise.all([]).then(v=>console.log('empty', v.length));
+let fo=[]; Promise.resolve('v').finally(()=>fo.push('f')).then(v=>{fo.push(v); console.log(fo.join());});
+let seq=[]; queueMicrotask(()=>seq.push('m1')); Promise.resolve().then(()=>seq.push('p1')).then(()=>{seq.push('p2'); console.log(seq.join());}); seq.push('sync');
+Promise.reject(new Error('lost')).finally(()=>{}).catch(e=>console.log('finally passes', e.message));
+const thenable=Promise.resolve(Promise.resolve(Promise.resolve(7))); thenable.then(v=>console.log(v));
+# --- console formatting
+console.log([1,'a',null,undefined,true]);
+console.log({a:1,b:'two',c:[1,2],'d-e':null});
+console.log([], {}, [[]], {a:{}}, [{}]);
+console.log(new Map([['k',1]]), new Set([1,'x']), new Map());
+console.log({a:{b:{c:{d:1}}}}, [[[[1]]]]);
+console.log(-0, [-0], 0, [0.1]);
+console.log(function foo(){}, ()=>{}, class Bar {});
+console.log("it's", ["it's"], ['a"b'], [`x\ny`]);
+console.log(Promise.resolve(4), Promise.reject(1).catch(()=>{}) && 'ok');
+console.log(String(Symbol === undefined));
