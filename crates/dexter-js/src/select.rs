@@ -303,7 +303,12 @@ mod tests {
     #[derive(Clone, Copy)]
     struct T(usize);
     // html > body.main > (div#box.card[data-k=v] > span.x) ; p
-    const TREE: [(&str, &[(&str, &str)], Option<(usize, bool)>); 4] = [
+    type Entry = (
+        &'static str,
+        &'static [(&'static str, &'static str)],
+        Option<(usize, bool)>,
+    );
+    const TREE: [Entry; 4] = [
         ("body", &[("class", "main")], None),
         (
             "div",
