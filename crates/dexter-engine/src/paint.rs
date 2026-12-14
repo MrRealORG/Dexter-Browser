@@ -661,6 +661,108 @@ pub(crate) fn scroll_rows(list: &DisplayList, frame: &mut Frame, old: u32, new: 
     paint_rows(list, frame, i64::from(new), dirty)
 }
 
+/// Visual difference between two display lists of the same document.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Damage {
+    /// Identical output.
+    None,
+    /// Page rows `top..bottom` in device pixels, independent of scroll.
+    Rows(i64, i64),
+    /// Clip structure or canvas changed. Repaint everything.
+    Full,
+}
+
+fn item_rect(item: &DisplayItem) -> Option<DevRect> {
+    match item {
+        DisplayItem::Rect { rect, .. } => Some(DevRect::of(rect, 0)),
+        DisplayItem::Text {
+            bounds, baseline, ..
+        } => Some(ink_bounds(bounds, *baseline, 0)),
+        _ => None,
+    }
+}
+
+fn same_item(a: &DisplayItem, ag: &[Glyph], b: &DisplayItem, bg: &[Glyph]) -> bool {
+    match (a, b) {
+        (
+            DisplayItem::Text {
+                family: f1,
+                baseline: b1,
+                font_size: s1,
+                bold: w1,
+                color: c1,
+                glyphs: g1,
+                bounds: r1,
+            },
+            DisplayItem::Text {
+                family: f2,
+                baseline: b2,
+                font_size: s2,
+                bold: w2,
+                color: c2,
+                glyphs: g2,
+                bounds: r2,
+            },
+        ) => {
+            f1 == f2
+                && b1 == b2
+                && s1 == s2
+                && w1 == w2
+                && c1 == c2
+                && r1 == r2
+                && ag[g1.start as usize..g1.end as usize] == bg[g2.start as usize..g2.end as usize]
+        }
+        _ => a == b,
+    }
+}
+
+/// Compare paint operations in order and return the union of every changed
+/// item's old and new ink bounds. Painting those rows from `new` over a frame
+/// of `old` yields the same pixels as a full raster of `new`.
+pub(crate) fn damage(old: &DisplayList, new: &DisplayList) -> Damage {
+    if old.background != new.background || old.raster.is_some() != new.raster.is_some() {
+        return Damage::Full;
+    }
+    let mut top = i64::MAX;
+    let mut bottom = i64::MIN;
+    for i in 0..old.items.len().max(new.items.len()) {
+        let (a, b) = (old.items.get(i), new.items.get(i));
+        if let (Some(a), Some(b)) = (a, b)
+            && same_item(a, &old.glyphs, b, &new.glyphs)
+        {
+            continue;
+        }
+        for item in [a, b].into_iter().flatten() {
+            let Some(r) = item_rect(item) else {
+                return Damage::Full;
+            };
+            top = top.min(r.y0);
+            bottom = bottom.max(r.y1);
+        }
+    }
+    if top >= bottom {
+        Damage::None
+    } else {
+        Damage::Rows(top, bottom)
+    }
+}
+
+/// Clear `rows` of a retained frame to the canvas and repaint them.
+pub(crate) fn repaint_rows(
+    list: &DisplayList,
+    frame: &mut Frame,
+    scroll: u32,
+    rows: Range<u32>,
+) -> PaintStats {
+    let stride = frame.width as usize * 4;
+    let bg = list.background;
+    let strip = &mut frame.pixels[rows.start as usize * stride..rows.end as usize * stride];
+    for px in strip.as_chunks_mut::<4>().0 {
+        px.copy_from_slice(&[bg.r, bg.g, bg.b, 255]);
+    }
+    paint_rows(list, frame, i64::from(scroll), rows)
+}
+
 fn ink_bounds(bounds: &Rect, baseline: Lu, scroll: i64) -> DevRect {
     // At tiny font sizes, minimum-scale bitmaps may exceed line bounds.
     let mut ink = DevRect::of(bounds, scroll);

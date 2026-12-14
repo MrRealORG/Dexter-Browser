@@ -1,6 +1,9 @@
 //! Event-driven presentation for a native host. The page has no mutable
 //! public access here, so retained pixels always belong to one layout.
-use crate::{Frame, Page, PaintStats, RenderError, paint::scroll_rows};
+use crate::{
+    DisplayList, Frame, Page, PaintStats, RenderError,
+    paint::{Damage, damage, repaint_rows, scroll_rows},
+};
 
 /// Work performed by one call to [Viewport::update].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,6 +16,17 @@ pub enum Update {
     Full {
         /// True if this call performed layout.
         relayout: bool,
+        /// Work performed by paint.
+        paint: PaintStats,
+    },
+    /// A document edit changed only some rows. They were cleared and
+    /// repainted in the retained frame. Present at least rows
+    /// `top..top + rows`.
+    Damage {
+        /// First repainted viewport row.
+        top: u32,
+        /// Number of repainted rows. Zero when the change is offscreen.
+        rows: u32,
         /// Work performed by paint.
         paint: PaintStats,
     },
@@ -50,6 +64,8 @@ pub struct Viewport {
     requested: i64,
     pending: bool,
     wheel_remainder: i64,
+    // Display list painted into the retained frame before an edit.
+    previous: Option<DisplayList>,
 }
 
 impl Viewport {
@@ -63,6 +79,7 @@ impl Viewport {
             requested: 0,
             pending: false,
             wheel_remainder: 0,
+            previous: None,
         }
     }
 
@@ -75,6 +92,7 @@ impl Viewport {
     pub fn replace(&mut self, page: Page) {
         self.page = page;
         self.frame = Frame::new();
+        self.previous = None;
         self.offset = 0;
         self.requested = 0;
         self.wheel_remainder = 0;
@@ -92,6 +110,7 @@ impl Viewport {
         self.pending = true;
         if !self.active() {
             self.frame = Frame::new();
+            self.previous = None;
             self.pending = false;
         }
     }
@@ -162,6 +181,19 @@ impl Viewport {
             return Ok(Update::Idle);
         }
         let (w, h) = self.size;
+        if let Some(old) = self.previous.take() {
+            let same_view = (self.frame.width(), self.frame.height()) == (w, h)
+                && self.requested == i64::from(self.offset);
+            match same_view.then(|| self.repair(&old)) {
+                Some(Ok(Some(update))) => return Ok(update),
+                Some(Err(e)) => {
+                    self.frame = Frame::new();
+                    return Err(e);
+                }
+                // The retained pixels show the old layout. Rasterize in full.
+                _ => self.frame = Frame::new(),
+            }
+        }
         if (self.frame.width(), self.frame.height()) == (w, h) {
             let tree = self
                 .page
@@ -232,14 +264,59 @@ impl Frame {
 }
 
 impl Viewport {
-    /// Commit a batch of literal text and class changes. Drop stale rows
-    /// together with their layout and preserve the requested scroll position.
+    /// Commit a batch of literal text and class changes, preserving the
+    /// requested scroll position. When the retained frame matches the old
+    /// layout, the next update repaints only the rows whose paint changed.
     pub fn edit(&mut self, changes: &[crate::DomEdit<'_>]) -> Result<bool, &'static str> {
-        let changed = self.page.edit(changes)?;
-        if changed {
-            self.frame = Frame::new();
-            self.pending = self.active();
+        let Some(old) = self.page.edit(changes)? else {
+            return Ok(false);
+        };
+        let retained = self.active() && (self.frame.width(), self.frame.height()) == self.size;
+        self.previous = match old {
+            Some((w, h, list)) if retained && (w, h) == self.size => Some(list),
+            _ => {
+                self.frame = Frame::new();
+                None
+            }
+        };
+        self.pending = self.active();
+        Ok(true)
+    }
+
+    // Repaint the rows that differ from the previous display list.
+    // None means the caller must do a full render.
+    fn repair(&mut self, old: &DisplayList) -> Result<Option<Update>, RenderError> {
+        let (w, h) = self.size;
+        let tree = self.page.layout(w, h).map_err(RenderError::Layout)?;
+        if tree.clamp_scroll_y(i64::from(self.offset)) != self.offset {
+            return Ok(None);
         }
-        Ok(changed)
+        let list = self.page.display_list(w, h).map_err(RenderError::Layout)?;
+        let (top, bottom) = match damage(old, list) {
+            Damage::Full => return Ok(None),
+            Damage::None => (0, 0),
+            Damage::Rows(top, bottom) => {
+                let scroll = i64::from(self.offset);
+                (
+                    (top - scroll).clamp(0, i64::from(h)) as u32,
+                    (bottom - scroll).clamp(0, i64::from(h)) as u32,
+                )
+            }
+        };
+        let paint = if top < bottom {
+            repaint_rows(list, &mut self.frame, self.offset, top..bottom)
+        } else {
+            PaintStats {
+                surface_bytes: self.frame.capacity_bytes(),
+                scroll_y: self.offset,
+                items_total: list.items().len(),
+                ..PaintStats::default()
+            }
+        };
+        Ok(Some(Update::Damage {
+            top,
+            rows: bottom - top,
+            paint,
+        }))
     }
 }
