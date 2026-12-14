@@ -1,33 +1,19 @@
-# Builder return notes
+# Dexter E-002 · Builder handoff
 
-**Template · No engine code has been submitted yet.** Replace the template text for each delivery. Attach this completed file inside the project folder.
+The owner confirmed E-001 on Windows. This revision is cross-compiled and needs independent Windows QA. Start with the packaged Check-Dexter.cmd and test Orbit kit, the older local samples and public HTTPS navigation. Keep remote scripts disabled. [Previous build](BUILD-E-001.md) · [Test log](evidence/E-002.log).
 
-| Field | Builder fills in |
-| --- | --- |
-| Delivery ID and date | |
-| Exact base commit or incoming archive | |
-| Branch and submitted commit, if any | |
-| Assigned tasks and review status | |
-| Fixed findings and remaining IDs | |
-| Supported behavior and explicit gaps | |
-| OS, architecture, rustc -Vv and cargo -V | |
-| Dependency setup, new build scripts and native requirements | |
-| Changed paths and why | |
+Changes include a Rust object heap with cycle tracing, array callbacks, object methods, explicit prototypes, for loops, classList, bounded promise reactions and microtasks. See crates/dexter-js/src/heap.rs and tests.rs. The reader promotes visible main content, preserves other links below it, removes empty menu entries and separates adjacent links. Reader tests use fixtures/reader-landmarks.html. No custom GitHub handling. No new runtime dependencies.
 
-## Reproduce from the project root
+Linux x86-64 builder results include 277 default tests plus one separate loopback TLS test, 104 selected scripts matching Node 24.24.0 and both target Clippy checks. The 760 by 630 Linux Orbit kit run reset to identical pixels after 1,000 simulated clicks with 16,316 KiB child peak RSS. No native Windows measurements or live GitHub retest. The unsigned Windows x64 executable is 3,477,504 bytes with SHA-256 b7ce62bfb38772faa1aa52a735a68e8e3f6f1e89c2e01eb7a5419ea338bb5243.
 
-List the exact setup, clean build, smoke test, full tests and run commands. Include a local example input path, how to supply a different file, and what output to expect. Identify any display, font or network requirements for setup. Record how to run headless without them.
+    cargo fetch --locked
+    cargo fmt --all -- --check
+    cargo clippy --workspace --all-targets --offline --locked -- -D warnings
+    cargo test --workspace --release --offline --locked
+    python3 tools/test_https.py
+    python3 tools/compare_js.py
+    cargo build --release --offline --locked -p dexter-window
+    python3 tools/repeat_orbit.py target/release/dexter-window
+    cargo build --profile desktop --offline --locked -p dexter-window --target x86_64-pc-windows-gnu
 
-| Command or check | Expected behavior | Actual result and exit code | Evidence or reason skipped |
-| --- | --- | --- | --- |
-| Format and lint | | | |
-| Workspace build | | | |
-| Offline smoke test twice | | | |
-| Tests with names and counts | | | |
-| Example on a changed input | | | |
-| Negative or boundary case | | | |
-| Platform-specific tests | | | |
-
-## Handoff
-
-Describe the most useful independent check, remaining limitations, and the next task. Give performance results only with a workload, hardware, build profile, units and sample count. Include short redacted logs or paths to evidence. Supply a final archive checksum separately if available, since a file inside a ZIP cannot record its own final archive checksum.
+The comparison harness uses Node as a development reference only. The repetition harness requires Linux. The Git checkout downloads dependencies once with the fetch command above. The offline ZIP includes the vendor tree and Cargo configuration. After QA, prioritize more language compatibility tests, DOM events and incremental repaint. Preserve the local-only script boundary until isolation exists. Return updated source, portable build and regression evidence.

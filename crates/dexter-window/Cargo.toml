@@ -1,0 +1,25 @@
+[package]
+name = "dexter-window"
+edition.workspace = true
+rust-version.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+dexter-js = { path = "../dexter-js" }
+ab_glyph = "0.2.32"
+url = "2.5"
+ureq = { version = "3.1", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
+rustls = { version = "0.23", default-features=false, features=["ring","std","tls12"] }
+dexter-engine = { path = "../dexter-engine" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = [
+ "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader",
+ "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse",
+ "Win32_UI_Controls_Dialogs"
+] }
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"

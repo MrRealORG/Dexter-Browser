@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>Darkroom timer</title>
+<style>
+body {background:#f6f3ec; color:#142639; margin:0; font-family:Arial,sans-serif; line-height:24px}
+header {background:#142639;color:white;font-size:13px; font-weight:bold; padding:13px 28px; border-bottom:4px solid #ff714b}
+article {max-width:510px; margin:0 auto; padding:22px 24px}
+h1 {font-family:serif;font-size:42px;line-height:52px;margin:0}
+p {margin:2px 0 16px;color:#46596b}
+#clock {font-size:54px;line-height:74px;font-weight:bold;padding:12px 20px;color:#fff6ec}
+.dark {background:#142639}
+.done {background:#075e54}
+button {text-align:center;font-weight:bold; border:1px solid #bac4cc; background:#fffefa; color:#142639; padding:10px 14px;margin:10px 0}
+#toggle {background:#d44420;border:1px solid #d44420;color:white}
+</style>
+</head>
+<body>
+<header>DEXTER &nbsp; / &nbsp; FIELD NOTES &nbsp; &nbsp; 03 &nbsp; / &nbsp; TIMERS</header>
+<article>
+<h1>Darkroom timer</h1>
+<p id="hint">Choose Run JS in Dexter to activate the controls.</p>
+<div id="clock" class="dark">10 s</div>
+<button id="toggle">Start exposure</button>
+<button id="reset">Reset timer</button>
+</article>
+<script>
+const clock = document.getElementById("clock");
+const toggle = document.getElementById("toggle");
+let left = 10;
+let timer = null;
+document.getElementById("hint").textContent = "Start a ten-second exposure. Pause at any time.";
+function draw() {
+    clock.textContent = left === 0 ? "Complete" : left + " s";
+    clock.className = left === 0 ? "done" : "dark";
+    toggle.textContent = timer !== null ? "Pause" : (left > 0 && left < 10 ? "Resume" : "Start exposure");
+    console.log("Seconds left:", left);
+}
+function stop() {
+    clearInterval(timer);
+    timer = null;
+}
+function tick() {
+    left--;
+    if (left === 0) stop();
+    draw();
+}
+toggle.onclick = () => {
+    if (timer === null) {
+        if (left === 0) left = 10;
+        timer = setInterval(tick, 1000);
+    } else {
+        stop();
+    }
+    draw();
+};
+document.querySelector("#reset").onclick = () => {
+    stop();
+    left = 10;
+    draw();
+};
+draw();
+</script>
+</body></html>

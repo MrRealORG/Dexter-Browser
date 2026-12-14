@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>Orbit kit | Dexter</title>
+<style>
+body {margin:0;background:#f6f4ed;color:#10283f;font-family:Arial,sans-serif;font-size:16px;line-height:22px}
+header {background:#10283f;border-bottom:4px solid #ff764c;color:#fff;padding:13px 28px;font-size:13px;font-weight:bold}
+header span {color:#ffc6ac}
+article {max-width:540px;margin:0 auto;padding:18px 24px}
+h1 {font-family:serif;font-size:41px;line-height:50px;margin:0}
+p {margin:2px 0 14px;color:#43596d}
+section {background:#10283f;color:#fffaf0;padding:14px 20px 15px;border-left:6px solid #ff764c}
+#mass {font-size:32px;font-weight:bold;line-height:42px}
+#manifest {font-size:15px;line-height:23px}
+.ready {background:#086456;border-left:6px solid #60dcaf}
+.over {background:#932e24;border-left:6px solid #ff956e}
+h2 {font-size:13px;color:#415469;margin:15px 0 6px}
+button {text-align:left;padding:9px 16px;font-size:16px;font-weight:bold;background:#fffefa;color:#10283f;margin:7px 0;border:1px solid #b8c5ce;border-left:5px solid #b8c5ce}
+.selected {border:1px solid #65ac9e;border-left:5px solid #087665;color:#005946;background:#def1ea}
+#reset {text-align:center;color:#fff;background:#10283f;border:1px solid #10283f;margin:12px 0 0}
+footer {font-size:13px;color:#506478;margin:13px 0}
+</style>
+</head>
+<body>
+<header>DEXTER &nbsp; / &nbsp; FIELD NOTES &nbsp; &nbsp; <span>04 &nbsp; / &nbsp; JAVASCRIPT</span></header>
+<article>
+<h1>Orbit kit</h1>
+<p>Pack exactly 8 kg of instruments for the next flight.</p>
+<section id="panel">
+<div id="mass">0 / 8 kg</div>
+<div id="manifest">Choose Run JS in Dexter to start.</div>
+</section>
+<h2>INSTRUMENTS</h2>
+<button id="camera">Survey camera</button>
+<button id="radio">Radio beacon</button>
+<button id="sensor">Dust sensor</button>
+<button id="reset">Clear payload</button>
+<footer>DEXTER ENGINE &nbsp; / &nbsp; E-002 &nbsp; &nbsp; F12 shows the payload log.</footer>
+</article>
+<script>
+const gear = [
+    {id: "camera", name: "Survey camera", kg: 4, packed: false},
+    {id: "radio", name: "Radio beacon", kg: 3, packed: false},
+    {id: "sensor", name: "Dust sensor", kg: 5, packed: false}
+];
+const mission = {
+    limit: 8,
+    total(items) {
+        return items.reduce((sum, item) => sum + item.kg, 0);
+    }
+};
+const panel = document.getElementById("panel");
+function draw() {
+    const packed = gear.filter(item => item.packed);
+    const mass = mission.total(packed);
+    const names = packed.map(item => item.name).join(" + ");
+    const remaining = mission.limit - mass;
+    document.getElementById("mass").textContent = mass + " / " + mission.limit + " kg";
+    panel.classList.toggle("ready", remaining === 0);
+    panel.classList.toggle("over", remaining < 0);
+    const message = document.querySelector("#manifest");
+    if (remaining === 0) {
+        message.textContent = "Ready for flight!   " + names;
+    } else if (remaining < 0) {
+        message.textContent = "Over by " + (-remaining) + " kg. Remove an instrument.";
+    } else {
+        message.textContent = remaining + " kg available. Select an instrument below.";
+    }
+    gear.forEach(item => {
+        const button = document.getElementById(item.id);
+        button.classList.toggle("selected", item.packed);
+        button.textContent = (item.packed ? "Remove   /   " : "Add   /   ") + item.name + "    (" + item.kg + " kg)";
+    });
+    console.log("Payload", mass, "kg", names);
+}
+for (let i = 0; i < gear.length; i++) {
+    document.getElementById(gear[i].id).addEventListener("click", () => {
+        gear[i].packed = !gear[i].packed;
+        Promise.resolve().then(draw);
+    });
+}
+document.getElementById("reset").onclick = () => {
+    gear.forEach(item => item.packed = false);
+    queueMicrotask(draw);
+};
+draw();
+</script>
+</body></html>

@@ -1,0 +1,27 @@
+[package]
+name = "dexter-engine"
+description = "Dexter Engine: an independent Rust engine for local HTML (0.1.0 milestone work: D01-D06)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+# Deliberately empty: the engine has no third-party dependencies.
+# Any future dependency must be recorded in engine/README.md (purpose,
+# alternatives, license, native code, size impact) before it is added.
+[dependencies]
+
+[lints]
+workspace = true
+
+# Run the inspect example's argument tests with `cargo test`.
+[[example]]
+name = "inspect"
+test = true
+
+# Run the render example's argument tests with `cargo test`.
+[[example]]
+name = "render"
+test = true

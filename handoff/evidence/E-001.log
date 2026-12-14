@@ -1,0 +1,442 @@
++ cargo fmt --all -- --check
++ cargo clippy --workspace --all-targets --offline --locked -- -D warnings
+    Checking dexter-js v0.0.1 (./crates/dexter-js)
+    Checking dexter-window v0.0.1 (./crates/dexter-window)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.31s
++ cargo clippy --workspace --all-targets --offline --locked --target x86_64-pc-windows-gnu -- -D warnings
+    Checking dexter-js v0.0.1 (./crates/dexter-js)
+    Checking dexter-window v0.0.1 (./crates/dexter-window)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.77s
++ cargo test --workspace --release --offline --locked
+   Compiling dexter-js v0.0.1 (./crates/dexter-js)
+   Compiling dexter-window v0.0.1 (./crates/dexter-window)
+    Finished `release` profile [optimized] target(s) in 2.09s
+     Running unittests src/lib.rs (target/release/build/dexter-engine/f66cfabaf90fda5b/out/dexter_engine-f66cfabaf90fda5b)
+
+running 36 tests
+test css::tests::declarations_recover ... ok
+test css::tests::tokens_basic ... ok
+test png::tests::crc_and_adler_known_values ... ok
+test selector::tests::errors ... ok
+test selector::tests::matching ... ok
+test selector::tests::specificity ... ok
+test style::tests::px_to_lu_clamps_and_rounds ... ok
+test tests::attribute_limit_drops_extra_attributes_once_per_tag ... ok
+test tests::bogus_comments ... ok
+test tests::cdata_is_a_bogus_comment_in_html_content ... ok
+test tests::compact_links_are_four_bytes ... ok
+test tests::comments_including_malformed_forms ... ok
+test tests::character_references_in_attributes_follow_historical_rules ... ok
+test tests::diagnostics_positions_are_line_and_column ... ok
+test style::tests::ua_sheet_parses_cleanly ... ok
+test tests::diagnostic_sink_caps_storage_but_counts_all ... ok
+test tests::doctype_tokens_and_modes ... ok
+test tests::end_tag_attributes_are_dropped ... ok
+test tests::less_than_not_followed_by_a_name_is_text ... ok
+test tests::longest_match_prefers_the_longest_name ... ok
+test tests::eof_inside_comment_and_tag ... ok
+test tests::named_character_references ... ok
+test tests::duplicate_attributes_keep_the_first ... ok
+test tests::rawtext_and_rcdata_end_only_at_the_appropriate_end_tag ... ok
+test tests::null_characters ... ok
+test tests::script_data_escape_states ... ok
+test tests::self_closing_flag_and_solidus_errors ... ok
+test png::tests::round_trip_including_multi_block ... ok
+test tests::nodes_stay_compact ... ok
+test tests::numeric_character_references ... ok
+test text::tests::glyphs_cover_printable_ascii ... ok
+test text::tests::mono_metrics_match_the_test_plan ... ok
+test tests::plaintext_never_ends ... ok
+test tests::tokenizes_tags_attributes_and_text ... ok
+test tests::entity_table_is_sorted_unique_and_complete ... ok
+test css::tests::deep_blocks_are_bounded ... ok
+
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/d01_smoke.rs (target/release/build/dexter-engine/872cf71e9b842b46/out/d01_smoke-872cf71e9b842b46)
+
+running 2 tests
+test r01_headless_offline_smoke ... ok
+test r01_smoke_result_is_repeatable_within_one_process ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/d02_fixtures.rs (target/release/build/dexter-engine/0bafbdc24bab5bce/out/d02_fixtures-0bafbdc24bab5bce)
+
+running 9 tests
+test r02_expected_parser_rejects_malformed_expectation_files ... ok
+test r02_fixture_files_exist_and_are_clean_utf8_with_lf ... ok
+test r02_expected_file_is_well_formed_and_complete ... ok
+test r02_long_page_derived_values_are_consistent ... ok
+test r02_long_variant_repeats_paragraph_40_times_then_end_marker ... ok
+test r02_no_doctype_variant_is_standards_minus_the_doctype_line ... ok
+test r02_one_pixel_wrap_change_expectations_247_248 ... ok
+test r02_standards_fixture_matches_testing_readme_exactly ... ok
+test r02_viewport_expectations_are_arithmetically_consistent ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/d03_acceptance.rs (target/release/build/dexter-engine/dcf1cc2d6fcb500b/out/d03_acceptance-dcf1cc2d6fcb500b)
+
+running 6 tests
+test acceptance_page_has_one_paragraph_with_eight_words_and_no_markup_text ... ok
+test acceptance_page_keeps_stylesheet_text_for_the_style_stage ... ok
+test r02_both_variants_build_the_same_element_tree ... ok
+test long_fixture_has_41_paragraphs_ending_with_marker ... ok
+test r02_no_doctype_fixture_is_quirks_with_explicit_diagnostics ... ok
+test r02_standards_fixture_is_standards_mode_without_diagnostics ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/d03_char_refs.rs (target/release/build/dexter-engine/f7711f91d71c6e68/out/d03_char_refs-f7711f91d71c6e68)
+
+running 9 tests
+test multi_code_point_references ... ok
+test neighbours_of_the_fixed_names_are_unaffected ... ok
+test qa_a_001_01_repro_decodes_fully_in_text_and_attribute ... ok
+test semicolonless_legacy_names_in_text_versus_attributes ... ok
+test unknown_names_stay_literal_with_one_diagnostic ... ok
+test oracle_has_the_expected_shape ... ok
+test qa_a_001_01_all_39_reported_names_decode_in_text_and_attributes ... ok
+test every_name_decodes_in_text_and_attributes ... ok
+test every_name_with_a_continuation_follows_longest_match ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+
+     Running tests/d03_input.rs (target/release/build/dexter-engine/8a06c76c46eb2dba/out/d03_input-8a06c76c46eb2dba)
+
+running 8 tests
+test diagnostics_report_line_and_column_after_crlf ... ok
+test invalid_utf8_is_replaced_and_reported_once ... ok
+test parse_bytes_refuses_oversized_input ... ok
+test parse_file_missing_path_is_an_io_error ... ok
+test parse_file_reads_a_local_fixture ... ok
+test utf8_bom_is_removed_from_bytes_and_str ... ok
+test parse_file_refuses_oversized_files_without_loading_them ... ok
+test valid_utf8_bytes_match_str_parsing ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/d03_lifetime.rs (target/release/build/dexter-engine/5de01a01b6040963/out/d03_lifetime-5de01a01b6040963)
+
+running 1 test
+test parse_and_drop_100_documents_of_1000_then_10000_nodes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+
+     Running tests/d03_limits.rs (target/release/build/dexter-engine/df9945ea880c89fd/out/d03_limits-df9945ea880c89fd)
+
+running 18 tests
+test diagnostics_are_capped_but_counted ... ok
+test attribute_limit_keeps_first_attributes ... ok
+test node_limit_stops_parsing_with_a_valid_tree ... ok
+test r04_depth_exactly_at_limit_is_accepted ... ok
+test r04_foster_parenting_at_the_limit ... ok
+test r04_input_too_large_is_refused_then_next_parse_works ... ok
+test r04_one_level_above_limit_is_controlled_and_recovers ... ok
+test r04_suppressed_raw_text_element_stays_inert_and_hidden ... ok
+test r04_suppressed_formatting_and_void_elements ... ok
+test r26_handles_from_a_dropped_document_never_resolve_in_a_new_one ... ok
+test text_nodes_never_attach_to_the_document_node ... ok
+test tiny_node_limit_still_has_html_head_body ... ok
+test zero_limits_do_not_panic ... ok
+test r04_tree_depth_is_bounded_when_form_end_shortens_the_stack ... ok
+test r26_handles_from_a_live_other_document_do_not_resolve ... ok
+test r04_far_above_limit_stays_bounded_and_recovers ... ok
+test r04_default_limit_handles_100k_unclosed_nesting ... ok
+test r27_large_then_small_documents_release_capacity ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/d03_qa_regressions.rs (target/release/build/dexter-engine/297ac7d0613079a4/out/d03_qa_regressions-297ac7d0613079a4)
+
+running 9 tests
+test hq_a001_01_cdata_nul_becomes_replacement_character ... ok
+test hq_a001_02_end_tag_p_breaks_out_of_svg_and_math ... ok
+test hq_a001_01_nul_in_html_content_is_still_dropped ... ok
+test hq_a001_03_second_bom_is_content ... ok
+test hq_a001_04_svg_script_and_style_are_not_visible_text ... ok
+test hq_a001_05_depth_limit_still_holds_after_adoption_agency ... ok
+test hq_a001_06_doctype_and_mode_agree_under_tiny_node_limits ... ok
+test hq_a001_01_nul_is_dropped_at_integration_points ... ok
+test hq_a001_05_raised_depth_limit_stays_linear ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests/d03_robustness.rs (target/release/build/dexter-engine/73b4619228ca5a06/out/d03_robustness-73b4619228ca5a06)
+
+running 4 tests
+test random_bytes_never_panic ... ok
+test random_markup_with_tiny_limits_respects_them ... ok
+test adversarial_shapes_finish_quickly ... ok
+test random_markup_soup_never_panics_and_is_deterministic ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/d03_tree.rs (target/release/build/dexter-engine/7506983cbe99536d/out/d03_tree-7506983cbe99536d)
+
+running 61 tests
+test adjacent_text_merges_into_one_node ... ok
+test adoption_agency_misnested_bold_paragraph ... ok
+test adoption_agency_a_inside_p ... ok
+test character_references_in_text_and_attributes ... ok
+test cdata_in_svg_is_text ... ok
+test comments_go_where_the_spec_puts_them ... ok
+test debug_dump_escapes_controls_and_bidi_overrides ... ok
+test definition_list_items_auto_close ... ok
+test doctype_is_never_visible_text ... ok
+test elements_in_table_are_foster_parented ... ok
+test empty_document_gets_implied_structure ... ok
+test formatting_elements_are_reconstructed ... ok
+test frameset_is_reported_as_unsupported ... ok
+test head_content_and_implied_head_body ... ok
+test headings_do_not_nest ... ok
+test html_serialization_round_trips_valid_documents ... ok
+test html_tag_breaks_out_of_svg ... ok
+test image_becomes_img ... ok
+test late_head_elements_are_moved_into_head ... ok
+test list_items_auto_close ... ok
+test mathml_text_integration_point_accepts_html ... ok
+test misnested_inline_formatting ... ok
+test nested_anchor_closes_previous ... ok
+test nested_table_in_cell ... ok
+test newlines_are_normalized ... ok
+test noahs_ark_limits_identical_formatting_entries ... ok
+test node_ids_navigation_and_dump_ids ... ok
+test noscript_content_is_markup_because_scripting_is_disabled ... ok
+test options_auto_close ... ok
+test null_bytes_are_dropped_from_text ... ok
+test pre_drops_one_leading_newline ... ok
+test plaintext_swallows_the_rest ... ok
+test r03_attribute_quoting_case_duplicates_and_empty_values ... ok
+test r03_changed_strings_nesting_and_class_are_reflected ... ok
+test r03_input_ending_mid_tag_drops_the_partial_tag ... ok
+test r03_omitted_paragraph_end_tags_are_implied ... ok
+test r03_paragraph_with_span_three_children_in_order ... ok
+test r03_unclosed_elements_at_eof_are_closed ... ok
+test script_content_is_inert_text_outside_visible_flow ... ok
+test script_escape_comment_does_not_end_early ... ok
+test select_ignores_disallowed_tags ... ok
+test self_closing_syntax_on_non_void_html_is_ignored ... ok
+test stray_doctype_is_ignored ... ok
+test stray_end_p_creates_an_empty_paragraph_and_end_br_is_br ... ok
+test style_text_is_preserved_verbatim_and_not_visible ... ok
+test svg_elements_self_close_and_adjust_case ... ok
+test table_closes_paragraph_in_standards_mode_only ... ok
+test table_gets_implied_tbody ... ok
+test template_content_is_kept_inline_and_invisible ... ok
+test table_caption_colgroup_and_sections ... ok
+test text_after_body_and_html_goes_into_body ... ok
+test second_html_and_body_tags_merge_attributes ... ok
+test text_in_table_is_foster_parented ... ok
+test unmatched_end_tags_are_ignored ... ok
+test unterminated_script_or_style_runs_to_eof_as_text ... ok
+test unknown_elements_nest_normally ... ok
+test void_elements_have_no_children ... ok
+test title_and_textarea_decode_references_but_not_tags ... ok
+test whitespace_in_table_stays_in_table ... ok
+test whitespace_is_preserved_in_text_nodes ... ok
+test whitespace_only_document ... ok
+
+test result: ok. 61 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/d04_style.rs (target/release/build/dexter-engine/160827f1894ca142/out/d04_style-160827f1894ca142)
+
+running 20 tests
+test acceptance_class_beats_later_type_rule ... ok
+test colors_units_and_shorthands ... ok
+test css_syntax_edge_cases ... ok
+test inheritance_and_initial_values ... ok
+test changing_css_changes_the_computed_value ... ok
+test negative_and_huge_values ... ok
+test invalid_and_unsupported_selectors_drop_only_their_rule ... ok
+test r06_invalid_declaration_between_valid_ones ... ok
+test specificity_order_and_importance ... ok
+test style_text_is_not_matched_inside_template_and_svg_style_applies ... ok
+test selectors_combinators_attributes_and_pseudo_classes ... ok
+test overflow_display_and_keywords ... ok
+test ua_defaults_hide_head_and_scripts ... ok
+test inline_style_and_important_interaction ... ok
+test styles_reject_ids_from_other_documents ... ok
+test r05_parent_color_change_per_child ... ok
+test unsupported_property_next_to_a_valid_one ... ok
+test wide_keywords ... ok
+test deep_css_nesting_and_limits_are_bounded ... ok
+test many_elements_style_in_linear_time ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/d05_d06_acceptance.rs (target/release/build/dexter-engine/a44e1cab6e77e7fc/out/d05_d06_acceptance-a44e1cab6e77e7fc)
+
+running 6 tests
+test pixels_and_repeat_sequence ... ok
+test viewports_240_and_128_match_expected ... ok
+test no_doctype_variant_lays_out_like_standards_with_a_diagnostic ... ok
+test one_pixel_change_247_248_247 ... ok
+test long_page_scroll_range_matches_derived_values ... ok
+test text_inherits_color_and_every_line_has_ink ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/d05_layout.rs (target/release/build/dexter-engine/10b9bf2b77109618/out/d05_layout-10b9bf2b77109618)
+
+running 15 tests
+test block_widths_auto_margins_and_constraints ... ok
+test changed_text_and_css_change_the_layout ... ok
+test layout_is_deterministic_and_reuses_the_box_tree ... ok
+test display_values_and_unrendered_content ... ok
+test overflow_extent_and_clipping_boxes ... ok
+test malformed_empty_and_unicode_pages ... ok
+test inline_edges_decorations_and_mixed_sizes ... ok
+test heights_percentages_min_max_and_the_root ... ok
+test r10_layout_uses_run_advances_and_keeps_logical_text ... ok
+test r08_positions_near_one_million_px_keep_their_precision ... ok
+test impossible_and_extreme_dimensions ... ok
+test margins_collapse_between_siblings_and_through_parents ... ok
+test text_alignment_and_justification ... ok
+test line_breaking_white_space_and_breaks ... ok
+test r09_nesting_is_laid_out_once_per_box_and_depth_is_bounded ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/d06_paint.rs (target/release/build/dexter-engine/40b197cffc8aa396/out/d06_paint-40b197cffc8aa396)
+
+running 9 tests
+test display_list_order_backgrounds_before_text ... ok
+test backgrounds_borders_alpha_and_canvas ... ok
+test changed_class_colour_and_content_change_the_frame ... ok
+test overflow_clips_backgrounds_and_text ... ok
+test text_glyphs_bold_and_unknown_characters ... ok
+test r12_class_and_type_rules_paint_the_same_band ... ok
+test r13_impossible_surfaces_are_rejected_before_allocation ... ok
+test repeated_renders_are_identical_and_png_round_trips ... ok
+test r11_r30_tall_article_never_allocates_a_page_bitmap ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/d06_robustness.rs (target/release/build/dexter-engine/455e17ee0809f9bd/out/d06_robustness-455e17ee0809f9bd)
+
+running 2 tests
+test r28_one_changed_inherited_style_in_a_repeated_list ... ok
+test random_pages_render_without_panics_and_repeat_exactly ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+
+     Running tests/viewport.rs (target/release/build/dexter-engine/d15c740b0418d3f4/out/viewport-d15c740b0418d3f4)
+
+running 7 tests
+test bgra_conversion_preserves_row_padding_and_rejects_short_buffers ... ok
+test coalescing_idle_and_scroll_limits ... ok
+test high_resolution_wheel_and_keyboard ... ok
+test minimize_restore_refusal_and_navigation ... ok
+test nonbreaking_space_advances_without_ink ... ok
+test screen_stylesheets_are_selected_before_cascading ... ok
+test scroll_and_resize_are_bit_exact ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running unittests examples/inspect.rs (target/release/build/dexter-engine/6c7d2292cdd9ee1c/out/inspect-6c7d2292cdd9ee1c)
+
+running 2 tests
+test tests::hq_a001_07_double_dash_ends_options ... ok
+test tests::options_values_and_errors ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples/render.rs (target/release/build/dexter-engine/3e7d9129cd2053ff/out/render-3e7d9129cd2053ff)
+
+running 2 tests
+test tests::parses_options ... ok
+test tests::rejects_impossible_dimensions_and_bad_usage ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/release/build/dexter-js/b988fda241dfdba3/out/dexter_js-b988fda241dfdba3)
+
+running 16 tests
+test tests::absent ... ok
+test tests::arrow ... ok
+test tests::delayed_closure_and_order ... ok
+test tests::events ... ok
+test tests::arithmetic ... ok
+test tests::interval_cancels_and_skips_backlog ... ok
+test tests::branching ... ok
+test tests::logic ... ok
+test tests::malformed ... ok
+test tests::no_ambient_apis ... ok
+test tests::unicode ... ok
+test tests::while_return ... ok
+test tests::timer_errors_and_limits ... ok
+test tests::transaction ... ok
+test tests::bounded ... ok
+test tests::closure ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/release/build/dexter-window/2e87795c5186ee15/out/dexter_window-2e87795c5186ee15)
+
+running 17 tests
+test fonts::tests::proportional_advances_and_smooth_coverage ... ok
+test script::tests::reader_has_no_local_capability ... ok
+test fonts::tests::css_family_inherits ... ok
+test script::tests::separate_scripts_literal_text_and_inert_types ... ok
+test script::tests::disabled_and_click_padding ... ok
+test tests::local_replacement_and_orientation ... ok
+test web::local_tls::local_certificate_and_redirects ... ignored, run with python3 tools/test_https.py
+test web::tests::boundaries ... ok
+test script::tests::rollback_on_script_error ... ok
+test web::tests::readable_links ... ok
+test tests::coalescing_failed_open_and_bounds ... ok
+test script::tests::stale_handle_rejected_before_edit ... ok
+test tests::lifecycle ... ok
+test script::tests::local_opt_in_and_scroll ... ok
+test fonts::tests::outline_scroll_is_exact ... ok
+test script::tests::interactive_repaint ... ok
+test script::tests::timer_lifecycle ... ok
+
+test result: ok. 16 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+   Doc-tests dexter_engine
+
+running 2 tests
+test crates/dexter-engine/src/lib.rs - (line 17) ... ok
+test crates/dexter-engine/src/viewport.rs - viewport::Viewport (line 35) ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+all doctests ran in 0.18s; merged doctests compilation took 0.17s
+   Doc-tests dexter_js
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
++ python3 tools/test_https.py
+    Finished `release` profile [optimized] target(s) in 0.10s
+     Running unittests src/main.rs (target/release/build/dexter-window/2e87795c5186ee15/out/dexter_window-2e87795c5186ee15)
+
+running 1 test
+127.0.0.1 - - [15/Dec/2026 03:07:32] "GET /start HTTP/1.1" 302 -
+127.0.0.1 - - [15/Dec/2026 03:07:32] "GET /page HTTP/1.1" 200 -
+127.0.0.1 - - [15/Dec/2026 03:07:32] "GET /loop HTTP/1.1" 302 -
+127.0.0.1 - - [15/Dec/2026 03:07:32] "GET /loop HTTP/1.1" 302 -
+127.0.0.1 - - [15/Dec/2026 03:07:32] "GET /loop HTTP/1.1" 302 -
+127.0.0.1 - - [15/Dec/2026 03:07:32] "GET /loop HTTP/1.1" 302 -
+127.0.0.1 - - [15/Dec/2026 03:07:32] "GET /loop HTTP/1.1" 302 -
+127.0.0.1 - - [15/Dec/2026 03:07:32] "GET /downgrade HTTP/1.1" 302 -
+127.0.0.1 - - [15/Dec/2026 03:07:32] "GET /binary HTTP/1.1" 200 -
+127.0.0.1 - - [15/Dec/2026 03:07:32] "GET /large HTTP/1.1" 200 -
+test web::local_tls::local_certificate_and_redirects ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 16 filtered out; finished in 0.04s
+
++ cargo run --offline --locked --release -p dexter-window -- --demo Dexter-E-001-Preview.png record record record record record
+   Compiling dexter-window v0.0.1 (./crates/dexter-window)
+    Finished `release` profile [optimized] target(s) in 0.89s
+     Running `target/release/dexter-window --demo Dexter-E-001-Preview.png record record record record record`
+Meteors recorded: 5
++ target/release/dexter-window --local-js fixtures/timer.html ../timer.png toggle @3000 @5000
+Seconds left: 8
+   Compiling dexter-js v0.0.1 (./crates/dexter-js)
+   Compiling dexter-window v0.0.1 (./crates/dexter-window)
+    Finished `desktop` profile [optimized] target(s) in 9.31s

@@ -1,0 +1,7 @@
+# Stable Rust with the components the contributor checks use.
+# Tested with rustc 1.100.1 (see handoff/BUILD.md). The workspace declares
+# rust-version 1.88 (edition 2024, let-chains) as its minimum.
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

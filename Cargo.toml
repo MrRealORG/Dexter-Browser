@@ -1,0 +1,32 @@
+# Dexter workspace root (D01).
+# The engine is a single library crate with no third-party dependencies.
+[workspace]
+resolver = "3"
+members = ["crates/dexter-engine", "crates/dexter-window", "crates/dexter-js"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.88"
+license = "UNLICENSED"
+publish = false
+repository = "https://github.com/MrRealORG/Dexter-Browser"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+
+[profile.release]
+debug = false
+
+# Distribution profile for the desktop demo. Keep release untouched for comparisons.
+[profile.desktop]
+inherits = "release"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

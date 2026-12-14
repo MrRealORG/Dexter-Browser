@@ -1,28 +1,23 @@
-# Start here · Dexter Engine
+# Dexter E-002 · Try local JavaScript
 
-**First handoff** · Build D01–D03 and return a source ZIP for independent testing. The first result is a working Rust library that reads local HTML and exposes a document tree. A graphical window comes at D07.
+Extract the Windows x64 ZIP and launch Dexter.exe. Orbit kit opens automatically. Choose Radio beacon and Dust sensor for 8 kg. Add Survey camera to go over the limit. Clear payload resets the page. F12 shows the log. Open samples/meteor.html and select Run JS for the previous demo.
 
-If the owner has assigned a different task or sent a defect report, follow that assignment first. Resume the latest source and carry forward unresolved findings. The task board describes the current project. Research files preserve earlier snapshots.
+Use Ctrl+O to open samples/timer.html and select Run JS. Start the ten-second countdown, pause, resume and reset it. Change pages during the countdown. No old timer should update the next document. F5 reloads a local file with scripting off. Only enable [the supported subset](crates/dexter-js/README.md) for files you trust.
 
-## Message for the implementation agent
+Ctrl+L still opens the experimental public HTTPS reader. It does not run scripts. Avoid sensitive links and logins. See [security scope](security/README.md).
 
-> You are Dexter's implementation agent. Work inside the Dexter-Browser project folder. Read AGENTS.md, roadmap/README.md, engine/README.md and testing/README.md. Check the files before deciding what is missing. Use stable Rust to build the independent engine. Start with D01, then D02 and D03 in dependency order. Make the checks pass on a clean build. Return the full source tree, lockfile, fixtures, exact commands and a completed handoff/BUILD.md for independent testing. Include a runnable example that accepts an arbitrary local HTML fixture and shows the resulting tree. Keep page scripts inert and network access disabled. Do not embed an existing browser engine or hard-code expected pages. Leave unfinished work visible. The owner coordinates publication. Send the source back for review before advancing to the next batch unless the owner explicitly assigns more work.
+## Source build
 
-## First delivery checklist
+Install stable Rust and the MSVC C++ build tools on Windows x64. From a fresh Git clone, fetch the locked dependencies once with internet access. The separate offline source ZIP includes those dependencies already.
 
-| Step | Deliverable | How the reviewer checks it |
-| --- | --- | --- |
-| D01 | Workspace manifest, engine library, lockfile and a small offline smoke test | Build and repeat the test on a clean checkout with no display or GPU |
-| D02 | Standards-mode page, no-doctype variant, long page and expected values in a separate file | Inspect the inputs and expected line breaks at 128, 240, 247 and 248 CSS pixels. Layout itself comes at D05 |
-| D03 | HTML subset parser, public document inspection and a small example or command-line tool | Parse unseen input, inspect nesting and attributes, test malformed input and limits, then confirm a valid document still works |
-| Return | Complete source ZIP with [builder notes](handoff/BUILD.md) | Rebuild in a new directory using the submitted commands and compare actual behavior with the claims |
+    cargo fetch --locked
 
-A practical example interface would be `cargo run --offline --locked -p dexter-engine --example inspect -- fixtures/article.html`. This command is a proposal for the builder. Record the **actual tested command**, package name and path in the return notes. The starting package contains no engine executable.
+    cargo run --locked --offline --profile desktop -p dexter-window
 
-## Who does what
+Cargo's offline option applies to the build. The application only contacts a site after explicit navigation. The engine library itself has no networking. The Linux CLI renders a local file to a PNG with system fonts using the following command.
 
-- **Builder** writes engine code, adds tests, runs local checks, fixes defects and returns a new source snapshot. Keep each task identifiable even if several are delivered together.
-- **Independent tester** rebuilds that exact snapshot, runs its tests and additional cases, checks claims and returns a [test report](testing/reports/README.md). Leave implementation fixes to the builder.
-- **Owner** passes the complete source and report between the two roles and decides which revision is accepted. A new builder receives the latest source and any open findings together.
+    cargo run --locked --offline --release -p dexter-window -- fixtures/reader.html reader.png
 
-For subsequent deliveries, see [the build and review cycle](handoff/README.md). For the full design, see [the project overview](README.md). The [three research reviews](research/README.md) are background material. Their experiments are separate from the engine.
+## Independent review
+
+Test on Windows before accepting this delivery. Run Check-Dexter.cmd beside the portable executable and report any failure text. Compare Times, Arial and Consolas on the samples. Open a simple HTTPS page, follow a relative link, use Back, and check F5 and Sample. Verify rejection of HTTP and handling of DNS errors. Avoid private pages and do not include sensitive URL parameters in reports. Preserve input files and return observations separately. Review [build notes](handoff/BUILD.md) for known limits.

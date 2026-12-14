@@ -2,11 +2,7 @@
 
 [Project home](../README.md) · [Engine](../engine/README.md) · [Release plan](../roadmap/README.md)
 
-Dexter Browser is the future Windows desktop application. Its job is to make browsing fast and understandable on ordinary hardware. The engine test window exists first. It will have no account system, extension market or claims of safe everyday browsing.
-
-## First visible milestone
-
-The [first delivery](../START-HERE.md) stops at a headless tree inspection. The D07 test window presents CPU frames from the same library. Its review covers resize, scroll, minimize, restore, idle and close on Windows. Keep tab management and other full browser features on the later [roadmap](../roadmap/README.md).
+The Windows host now includes local files, a small address field and experimental HTTPS reading. E-002 starts with an interactive offline demo and adds Run JS for trusted local files. [Try E-002](../START-HERE.md). The original C-001 desktop window was observed running by the owner. Native checks of the new build are pending.
 
 ## The first browser preview
 

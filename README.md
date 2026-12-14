@@ -2,13 +2,22 @@
 
 **An independent Rust browser for older PCs, powered by Dexter Engine.**
 
-**Stage** · Planning &nbsp; | &nbsp; **Next milestone** · Engine 0.1.0 &nbsp; | &nbsp; **First target** · Windows x64
+**Dexter-E-002** · Windows x64 local JavaScript preview · Native retest pending
 
-**[Start here · First builder assignment](START-HERE.md)**
+[Start here](START-HERE.md) · [Build and checks](handoff/BUILD.md) · [Security scope](security/README.md)
 
-The project currently contains plans, research and review templates. There is no Dexter executable, Cargo workspace, release or measured engine baseline yet. The first suggested delivery covers D01–D03. Build a Rust library that accepts local HTML and exposes an inspectable document tree. The native window comes later.
+Dexter reads local files and provides a separate opt-in reader for public HTTPS HTML. Its Rust engine parses the content, computes style and layout, and paints pixels with either host-supplied outline masks or a deterministic bitmap fallback. The host provides system fonts, HTTPS retrieval, a small address bar and in-memory back navigation. The [new Rust interpreter](crates/dexter-js/README.md) runs the built-in demo and explicitly enabled local pages. No remote JavaScript, authentication, remote stylesheets, GPU or sandbox yet. Use only trusted public documents.
 
-The implementation agent writes code and returns the complete source with verified commands. The independent tester checks a clean copy and sends back findings and small reproductions. The builder fixes them and resubmits. Read [AGENTS.md](AGENTS.md) and the [handoff guide](handoff/README.md) before starting.
+## Build on Windows x64
+
+Install stable Rust and the MSVC C++ build tools. From the repository root, run
+
+```powershell
+cargo fetch --locked
+cargo run --profile desktop --locked --offline -p dexter-window
+```
+
+The first command downloads the desktop dependencies pinned in `Cargo.lock`. The engine and JavaScript interpreter use only the Rust standard library. See [Start here](START-HERE.md) for the demo and [build notes](handoff/BUILD.md) for verification commands.
 
 ## What matters to someone using Dexter
 

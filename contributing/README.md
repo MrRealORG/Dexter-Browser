@@ -2,31 +2,41 @@
 
 [Project home](../README.md) · [Task board](../roadmap/README.md) · [Agent handoff](../AGENTS.md)
 
-The project contains documentation and proposed checks. Read the [first assignment](../START-HERE.md) before starting implementation. Anyone continuing the work can start with the board. The public source license and external contribution process are still undecided.
+The project contains documentation, the engine library (D01–D06) and its checks. Read the [current assignment](../START-HERE.md) before starting implementation. Anyone continuing the work can start with the board. The public source license and external contribution process are still undecided.
 
 ## What works today
 
-Open the root README in a Markdown viewer. Follow its links to the task board and test plan. You can review the acceptance page, verify the layout calculations and refine a task without a Rust toolchain. There is no build or install command yet.
+The engine library builds and tests offline on stable Rust, with no display, GPU, fonts or network. See [build notes](../handoff/BUILD.md) for the tested toolchain and remaining platform checks.
 
-## First code contribution
+## Toolchain and workspace layout
 
-D01 should create a small Cargo workspace containing a Rust engine library and a headless test entry point. Keep the first test independent of networks, a display server and a GPU. Document the toolchain, workspace layout and exact invocation here after verifying them. A native demo belongs to D07.
+- Install stable Rust with rustfmt and Clippy, for example `rustup toolchain install stable --profile minimal -c rustfmt -c clippy`. `rust-toolchain.toml` selects stable automatically. The declared minimum is Rust 1.88, and edition 2024 is used. Linking needs the platform's normal C linker, such as `cc` on Linux or MSVC on Windows. The desktop TLS dependency also needs a C compiler.
+- `Cargo.toml` (workspace root) → `crates/dexter-engine` (package `dexter-engine`, library `dexter_engine`, no dependencies). Fixtures are in `fixtures/` and developer aids in `tools/`.
+- The engine and JavaScript interpreter have no third-party dependencies. From a fresh Git checkout, run `cargo fetch --locked` once for the desktop host before running offline checks.
 
-Use stable Rust with Cargo, rustfmt and Clippy as a starting proposal. On Windows record which linker and SDK the build actually uses. Keep the ability to run engine tests without the desktop host. If a test requires a font, provide deterministic metrics or a fixture whose license permits the intended use.
+## Workspace checks
 
-## Checks to introduce with the workspace
-
-These commands are proposed for the workspace root **after D01 creates a Cargo manifest**. They have not been run in this baseline.
+Run from the project root:
 
 ```sh
 cargo fmt --all -- --check
-cargo build --workspace --locked
-cargo check --workspace --all-targets --locked
-cargo test --workspace --locked
-cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo build --workspace --offline --locked
+cargo check --workspace --all-targets --offline --locked
+cargo clippy --workspace --all-targets --offline --locked -- -D warnings
+cargo test --workspace --offline --locked
+cargo test --offline --locked -p dexter-engine --test d01_smoke   # headless smoke test (run twice)
+cargo run --offline --locked -p dexter-engine --example inspect -- fixtures/article.html
 ```
 
-Create and include Cargo.lock before running locked commands. After any dependencies are available locally, run `cargo test --workspace --offline --locked` twice and confirm the smoke test actually ran. Record missing tools or uncached dependencies as setup failures. Document the actual test name and result. For changes to native presentation, report the operating system used for the visual check.
+Optional longer fuzzing: `DEXTER_FUZZ_ITERS=200000 cargo test --release --offline --locked -p dexter-engine --test d03_robustness`.
+
+Named character references (Python 3 standard library only): `python3 tools/gen_entities.py --check` confirms `src/entities.rs` matches the pinned WHATWG table, and after `cargo build --offline --locked --example inspect`, `python3 tools/sweep_named_refs.py` decodes all 2,231 names through `inspect` in text and attributes against Python's `html.entities` as an independent oracle.
+
+For changes to native presentation, report the operating system used for the visual check. On Windows, record which linker and SDK the build actually uses. Keep engine tests runnable without the desktop host. If a test requires a font, provide deterministic metrics or a fixture whose license permits the intended use.
+
+### Dependency policy
+
+The engine currently has none. The native host uses the Windows-only bindings listed in the [delivery notes](../handoff/BUILD.md). Preserve vendored checksums and licenses. Before adding one, record its purpose, the alternatives, its license, any native code and the expected build or binary-size impact in `engine/README.md`, and update `Cargo.lock`.
 
 ## Return a build
 

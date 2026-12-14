@@ -1,0 +1,106 @@
+# Dexter acceptance expectations (task D02)
+#
+# Written by hand from testing/README.md ("First acceptance case for D02-D08"),
+# independently of any parser, layout or paint output. Layout itself is D05;
+# nothing in the engine reads this file. Tests only check that it loads, is
+# well formed and that its arithmetic is self-consistent.
+#
+# Format
+#   "# ..."            comment
+#   "[section]"        starts a section
+#   "key: value"       one entry; a key may repeat only where noted
+# Units are CSS pixels at device scale 1. Coordinates have a top-left origin.
+# Rectangles are left,top,right,bottom with right and bottom exclusive.
+# Line lists are separated by " / ". Lists of numbers are comma separated.
+# Sections marked "derived" hold builder arithmetic that testing/README.md
+# implies but does not print; review them separately.
+
+[fixtures]
+standards: standards.html
+no_doctype: no-doctype.html
+long: long.html
+
+[metrics]
+char_advance: 8
+line_height: 16
+device_scale: 1
+break_opportunities: spaces only
+line_edge_spaces: removed
+body_margin: 0
+body_padding: 16
+
+[document]
+standards_mode: standards
+no_doctype_mode: quirks
+no_doctype_note: legacy mode; Dexter 0.1 has no legacy layout and reports quirks-mode-layout-unsupported
+doctype_visible: no
+stylesheet_text_visible: no
+paragraphs: 1
+words: 8
+paragraph_text: one two three four five six seven eight
+band_class: band
+band_color: #106a55
+text_color: #142332
+page_background: #ffffff
+cascade_trap_color: #ff0000
+
+[viewport 240x120]
+content_width: 208
+content_chars: 26
+band_rect: 16,16,224,32
+line_tops: 32,48
+lines: one two three four five / six seven eight
+paragraph_height: 32
+
+[viewport 128x120]
+content_width: 96
+content_chars: 12
+band_rect: 16,16,112,32
+line_tops: 32,48,64,80
+lines: one two / three four / five six / seven eight
+paragraph_height: 64
+
+[width 247]
+available: 215
+lines: one two three four five / six seven eight
+
+[width 248]
+available: 216
+first_six_words_width: 216
+lines: one two three four five six / seven eight
+
+[resize]
+sequence: 247,248,247
+final_lines_equal_first: yes
+final_frame_equals_first: yes
+
+# "sample" repeats: x,y followed by the expected colour.
+[pixels 240x120]
+sample: 20,20 #106a55 opaque
+sample: 4,4 #ffffff opaque
+
+[repeat]
+sequence: 240,128,240
+last_frame_equals_first: yes
+
+[long]
+paragraph_repeats: 40
+paragraphs: 41
+last_paragraph_text: End of page
+marker_visible_at_top: no
+marker_visible_at_max_scroll: yes
+scroll_beyond_bounds: clamped
+scroll_back_restores_first_frame: yes
+
+# derived: 16 padding + 16 band + 40 paragraphs x 2 lines x 16 + 1 line x 16
+# + 16 padding; marker line box; max scroll = document height - 120.
+[long 240x120 derived]
+document_height: 1344
+marker_line_top: 1312
+max_scroll: 1224
+
+# derived: as above with 4 lines per repeated paragraph.
+[long 128x120 derived]
+document_height: 2624
+marker_line_top: 2592
+max_scroll: 2504

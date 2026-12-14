@@ -2,7 +2,7 @@
 
 [Project home](../README.md) · [Engine stages](../engine/README.md) · [Performance measurements](../performance/README.md)
 
-Use local, deterministic cases for changes to the engine. A separate, later VPS study will measure what happens on real sites. Dexter has no implemented tests or VPS jobs yet. [Research cases](../research/README.md) describe proposed checks. Report results separately for each [delivery](../handoff/README.md).
+Use local, deterministic cases for changes to the engine. A separate, later VPS study will measure what happens on real sites. Builder tests for D01–D06 and viewport behavior live in `crates/dexter-engine` (`src/tests.rs` and `tests/`, listed in [BUILD.md](../handoff/BUILD.md)). No VPS jobs exist yet. [Research cases](../research/README.md) describe proposed checks. Report results separately for each [delivery](../handoff/README.md).
 
 ## First delivery · independent checks
 
@@ -15,7 +15,7 @@ Use R25–R27 from the [case list](../research/regression-cases.csv) when the re
 
 ## First acceptance case for D02–D08
 
-Save this as a local test fixture when D02 begins. There must be no network dependency. Keep a plain text expectation next to the page so a reviewer can check the math independently.
+Save this as a local test fixture when D02 begins. There must be no network dependency. Keep a plain text expectation next to the page so a reviewer can check the math independently. **Delivered in Dexter-A-001** as [fixtures/acceptance](../fixtures/README.md) (`standards.html`, `no-doctype.html`, `long.html`, `expected.txt`).
 
 ```html
 <!doctype html>

@@ -6,3 +6,5 @@
 *.sh text eol=lf
 *.cmd text eol=crlf
 *.bat text eol=crlf
+*.json text eol=lf
+*.py text eol=lf

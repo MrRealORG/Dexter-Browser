@@ -28,14 +28,7 @@ Use the [checks appropriate to the change](contributing/README.md). Update task 
 
 ### Latest handoff
 
-| Field | Record |
-| --- | --- |
-| Snapshot | 2026-12-14 · documentation and research handoff |
-| Completed | Builder assignment, review templates, [research index](research/README.md) and 44 proposed regression cases |
-| Implementation | No source tree, Cargo manifest, binary, CI or release exists in this baseline |
-| Checks | Documentation checks only. All Dexter cases are unrun. Separate research experiments do not test Dexter |
-| Next | D01 · create the smallest Rust workspace and a headless test entry point. Then D02 and D03 can proceed |
-| Deferred | License selection before public distribution, GPU backend, network and scripting designs, hosting and naming checks |
+2026-12-15 · Builder · Dexter-E-002. The owner's request for JavaScript starts a separate experimental local scripting track. See [build evidence](handoff/BUILD.md), [runtime coverage](crates/dexter-js/README.md) and [security scope](security/README.md). Review the Windows demo, timer and independent local fixture before extending the interpreter. Keep remote execution disabled, new pages isolated from previous script state and the renderer independent. D07 native review and D08 measurements remain open.
 
 ### Handoff template
 

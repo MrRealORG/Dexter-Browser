@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>Meteor watch | Dexter</title>
+<style>
+body { margin:0; background:#f6f3ec; color:#142639; font-family:Arial,sans-serif; font-size:16px; line-height:24px }
+header { background:#142639; border-bottom:4px solid #ff714b; color:white; padding:13px 28px; font-size:13px; font-weight:bold }
+header span {color:#ffc5ab}
+article { max-width:510px; margin:0 auto; padding:22px 24px }
+h1 { font-family:serif; font-size:42px; line-height:52px; margin:0 }
+p { margin:2px 0 16px; color:#46596b }
+section { color:#fcf9ed; background:#142639; padding:12px 22px 16px; margin:0 0 14px; border-left:6px solid #ff714b }
+#count { font-size:56px; font-weight:bold; line-height:66px }
+#status {font-size:15px; color:#ffceb6}
+.complete {background:#075e54; border-left:6px solid #7dd9b9}
+.complete #status {color:white}
+button { display:block; text-align:center; border:1px solid #b7c3c7; background:#fffefa; color:#142639; font-weight:bold; padding:9px 14px; margin:8px 0 }
+#record { background:#d44420; color:white; border:1px solid #d44420; padding:12px 14px }
+footer { color:#466073; font-size:13px; margin:16px 0 0; border-top:1px solid #bcc7ca; padding:10px 0 }
+</style>
+</head>
+<body>
+<header>DEXTER &nbsp; / &nbsp; FIELD NOTES &nbsp; &nbsp; <span>02 &nbsp; / &nbsp; JAVASCRIPT</span></header>
+<article>
+<h1>Meteor watch</h1>
+<p>Log five meteors to complete tonight's observation.</p>
+<section id="panel">
+<div id="count">0 / 5</div>
+<div id="status">Open Run JS to start this local page.</div>
+</section>
+<button id="record">+ &nbsp; Record a meteor</button>
+<button id="undo">Undo last sighting</button>
+<button id="reset">Reset log</button>
+<footer>DEXTER ENGINE &nbsp; / &nbsp; Local JavaScript &nbsp; &nbsp; &nbsp; F12 for console output</footer>
+</article>
+<script>
+const count = document.getElementById("count");
+const panel = document.querySelector("#panel");
+const statusLine = document.querySelector("#status");
+const goal = 5;
+let seen = 0;
+function draw() {
+    count.textContent = seen + " / " + goal;
+    if (seen === goal) {
+        panel.className = "complete";
+        statusLine.textContent = "Observation complete. Five meteors logged!";
+    } else {
+        panel.className = "";
+        const left = goal - seen;
+        statusLine.textContent = left + (left === 1 ? " meteor to go" : " meteors to go");
+    }
+    console.log("Meteors recorded:", seen);
+}
+document.querySelector("#record").addEventListener("click", () => {
+    if (seen < goal) seen++;
+    draw();
+});
+document.querySelector("#undo").onclick = function() {
+    if (seen > 0) seen--;
+    draw();
+};
+function reset() {
+    seen = 0;
+    draw();
+}
+document.getElementById("reset").addEventListener("click", reset);
+draw();
+</script>
+</body></html>
