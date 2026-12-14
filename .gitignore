@@ -1,0 +1,19 @@
+# Rust build products and local benchmark output
+target/
+*.rs.bk
+/benchmark-results/
+/test-artifacts/
+
+# Local sessions, credentials and machine-specific configuration
+/profiles/
+.env
+.env.*
+!.env.example
+*.pfx
+*.key
+
+# Local editor and system files
+.idea/
+.vs/
+.DS_Store
+Thumbs.db
