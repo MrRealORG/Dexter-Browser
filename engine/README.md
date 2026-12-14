@@ -19,6 +19,12 @@ Use one Rust library with internal modules initially. Split crates when ownershi
 | CPU paint | Rasterize visible operations into a bounded pixel buffer | Interior samples match expected colors |
 | Presentation | Transfer the frame to a native window and respond to events | An idle static page stops requesting frames |
 
+## First review boundary · D03
+
+Provide a documented library API and a small headless example that reads a supplied local file. Show document mode or an explicit unsupported-mode diagnostic, ordered nodes, tag names, quoted attributes, text and parse diagnostics. Preserve meaningful whitespace in the tree. Let tests inspect styles and script content separately from visible text. Specify handling for malformed markup, invalid UTF-8 and input limits. A rejected page must leave the next parse usable. See [first delivery checks](../testing/README.md).
+
+Start with document-owned data. If using compact node indices, prevent stale identifiers from resolving into the next document. Measure reserved capacity after a large input and subsequent small loads. The [Rust study](../research/rust/README.md) presents storage options to compare. It does not prescribe the implementation.
+
 ## Scope of the first implementation
 
 - **Markup.** Start with html, head, style, body, div, p, span and br. Support text nodes, quoted class, id and style attributes, matching end tags and a documented recovery rule for malformed fragments. Keep style text out of visible flow. Script content stays inert and invisible.
@@ -37,7 +43,7 @@ Use one Rust library with internal modules initially. Split crates when ownershi
 | Expose the same window again | Present the retained frame when valid |
 | No input or content change | Wait for an event, with no continuous redraw loop |
 
-First make full recomputation correct. Before optimizing a stage, measure it and compare the optimized output to the full path. Caches require an invalidation rule and a memory limit. Add parallel work only if it helps the reference machine.
+Keep text runs distinct from character counts so later shaping can map several characters to one glyph. At D05 test the one-pixel wrap boundary. At D06 check that long pages require only bounded raster storage. First make full recomputation correct. Before optimizing a stage, measure it and compare the optimized output to the full path. Caches require an invalidation rule and a memory limit. Add parallel work only if it helps the reference machine.
 
 ## Later systems
 

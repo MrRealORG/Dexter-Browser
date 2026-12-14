@@ -4,6 +4,10 @@
 
 This is a design checklist. No sandbox, networking, security audit or vulnerability reporting channel exists in the documentation baseline. Avoid using experimental builds for real accounts or sensitive activity.
 
+## Source handoff
+
+For each [independent review](../handoff/README.md), check the archive paths, build scripts, dependency sources and required privileges before running commands in a disposable workspace. Keep credentials and personal data out of that workspace. Test with supplied or newly created local fixtures. A file path supplied by the reviewer authorizes reading that input only. Do not follow embedded paths or URLs during the parser milestone.
+
 ## Exposure by stage
 
 | Stage | What to allow | Checks before expanding |

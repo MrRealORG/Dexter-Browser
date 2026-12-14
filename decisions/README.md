@@ -4,6 +4,10 @@
 
 This is the planning record as of 2026-12-14. A working direction guides implementation. A proposal can change with evidence. An open decision has no assumed answer.
 
+## How proposals become decisions
+
+The [research reviews](../research/README.md) record possible approaches and their limitations. To adopt one, record the workload, correct reference output, competing design, measured cost and relevant platform. Keep the prior path available for verification while optimizing. The [review process](../handoff/README.md) separates builder results from independent evidence.
+
 ## Working direction
 
 | ID | Decision | Reason |

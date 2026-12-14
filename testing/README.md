@@ -2,13 +2,23 @@
 
 [Project home](../README.md) · [Engine stages](../engine/README.md) · [Performance measurements](../performance/README.md)
 
-Use local, deterministic cases for changes to the engine. A separate, later VPS study will measure what happens on real sites. No tests or VPS jobs have been implemented or run.
+Use local, deterministic cases for changes to the engine. A separate, later VPS study will measure what happens on real sites. Dexter has no implemented tests or VPS jobs yet. [Research cases](../research/README.md) describe proposed checks. Report results separately for each [delivery](../handoff/README.md).
+
+## First delivery · independent checks
+
+- **D01 / R01** — Build from a fresh extraction. After dependency setup run the named smoke test twice offline without a window. Verify a nonzero test count and repeatable results.
+- **D02 / R02** — Supply the page below, a second copy without the doctype and the long variant. Keep expectations independent of parser output. At D03 identify the simple doctype as standards mode. Report the missing doctype as legacy or explicitly unsupported. A declaration never becomes visible text. Layout and pixel checks start later.
+- **D03 / R03** — Inspect `<p id="a">Hi <span class="name">پاکستان</span>!</p>`. Check the three children in order, the span's text, both attributes and the space after Hi. Change the strings, nesting and class. Check omitted closing tags and input ending mid-tag against the documented recovery rule. Preserve stylesheet text for the style stage. Script content must stay inert and outside visible flow.
+- **D03 / R04** — Test the configured nesting limit and one level above it. Record how depth is counted. Require a controlled diagnostic for excessive input and successfully parse a small valid page immediately afterward in the same process.
+
+Use R25–R27 from the [case list](../research/regression-cases.csv) when the relevant lifetimes or storage exist. Include skipped cases and reasons in the [review report](reports/README.md). No window, font rasterization, JavaScript runtime or web access is required for this delivery.
 
 ## First acceptance case for D02–D08
 
 Save this as a local test fixture when D02 begins. There must be no network dependency. Keep a plain text expectation next to the page so a reviewer can check the math independently.
 
 ```html
+<!doctype html>
 <html><head><style>
 body { margin: 0; padding: 16px; background-color: #ffffff; color: #142332;
        font-family: monospace; font-size: 16px; line-height: 16px; }
@@ -27,6 +37,19 @@ Use deterministic test metrics of 8 CSS pixels per character including spaces, a
 | Line starts on y axis | 32, 48 | 32, 48, 64, 80 |
 | Lines, separated here by a slash | one two three four five / six seven eight | one two / three four / five six / seven eight |
 | Paragraph height | 32 px | 64 px |
+
+### One-pixel change at D05
+
+With the same padding and metrics, change the width from 247 to 248 and back to 247 CSS pixels. The first six words occupy exactly 216 pixels including internal spaces. Both widths produce two lines. A line count alone misses this failure.
+
+| Width | Available | First line | Second line |
+| --- | --- | --- | --- |
+| 247 px | 215 px | one two three four five | six seven eight |
+| 248 px | 216 px | one two three four five six | seven eight |
+
+The restored 247 px line breaks must match the first run. At D06 compare the two 247 px frames as well.
+
+### Rendering and interaction
 
 Check the following independently.
 

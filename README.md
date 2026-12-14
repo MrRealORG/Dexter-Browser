@@ -4,7 +4,11 @@
 
 **Stage** · Planning &nbsp; | &nbsp; **Next milestone** · Engine 0.1.0 &nbsp; | &nbsp; **First target** · Windows x64
 
-This is a documentation-only starting point. There is no executable, Cargo workspace, released version or performance result yet. The first implementation task is [D01 in the roadmap](roadmap/README.md). Agents should read [AGENTS.md](AGENTS.md) before editing.
+**[Start here · First builder assignment](START-HERE.md)**
+
+The project currently contains plans, research and review templates. There is no Dexter executable, Cargo workspace, release or measured engine baseline yet. The first suggested delivery covers D01–D03. Build a Rust library that accepts local HTML and exposes an inspectable document tree. The native window comes later.
+
+The implementation agent writes code and returns the complete source with verified commands. The independent tester checks a clean copy and sends back findings and small reproductions. The builder fixes them and resubmits. Read [AGENTS.md](AGENTS.md) and the [handoff guide](handoff/README.md) before starting.
 
 ## What matters to someone using Dexter
 
@@ -22,6 +26,9 @@ We will write the core in Rust. No Chromium, WebKit, Gecko, Servo, Electron or e
 
 | If you want to… | Start here |
 | --- | --- |
+| Give a builder the first assignment | [Start here](START-HERE.md) |
+| Exchange a build or repeat a review | [Handoff guide](handoff/README.md) · [Build notes](handoff/BUILD.md) · [QA report](testing/reports/README.md) |
+| Find the three research reviews and 44 proposed cases | [Research index](research/README.md) |
 | Choose a task or check what is finished | [Roadmap and task board](roadmap/README.md) |
 | Implement the parser, layout or renderer | [Dexter Engine](engine/README.md) |
 | Understand the desktop app, extensions and F12 tools | [Dexter Browser](browser/README.md) |

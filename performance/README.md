@@ -32,6 +32,12 @@ Begin with the local acceptance page, its long variant and a blank document. Lat
 6. Compare changes against the previous revision. Use Chrome, Firefox or Edge as external references only for equivalent work, with recorded versions and settings. Include full browser overhead on both sides of a browser comparison.
 7. Keep correctness checks, raw data and the summary together. Record any meaningful regression in setup time, memory, size or compatibility alongside speed gains.
 
+## Repeated use on a low-memory machine
+
+Alternate one large local document with 20 small ones in the same process. After each replacement record live nodes, retained capacities and any outstanding work. Compare the starting state, peak and settled state. Distinguish reachable allocations from allocator retention and resident memory. A high working set alone cannot identify a leak. At D06 record maximum allocated raster bytes for a tall page at fixed viewport size. At D07 count redraws over 60 quiet seconds after a 10-second settling period.
+
+Use the [memory review](../research/memory/README.md) and [Rust experiments](../research/rust/README.md) to select comparisons. Measure the submitted build independently before making any speed or memory claim.
+
 ## Early ideas to evaluate
 
 The original brainstorming included cold launch under 250 ms, blank browser memory under 50 MB, idle CPU below 0.5% of one logical CPU, a 2–10 MB prototype and a compressed full browser below 50 MB. These are **unvalidated ideas**. They are neither release criteria nor measurements. Revisit them after a representative baseline. A 60 Hz display gives about 16.7 ms per frame. A 144 Hz display gives about 6.9 ms. Test each target on appropriate hardware.

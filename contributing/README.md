@@ -2,7 +2,7 @@
 
 [Project home](../README.md) · [Task board](../roadmap/README.md) · [Agent handoff](../AGENTS.md)
 
-The current package contains planning documents only. Anyone continuing the work can start with the board. The public source license and external contribution process are still undecided.
+The project contains documentation and proposed checks. Read the [first assignment](../START-HERE.md) before starting implementation. Anyone continuing the work can start with the board. The public source license and external contribution process are still undecided.
 
 ## What works today
 
@@ -20,12 +20,17 @@ These commands are proposed for the workspace root **after D01 creates a Cargo m
 
 ```sh
 cargo fmt --all -- --check
-cargo check --workspace --all-targets
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+cargo build --workspace --locked
+cargo check --workspace --all-targets --locked
+cargo test --workspace --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 
-For the offline smoke test, after any required dependencies are available locally, repeat with `cargo test --workspace --offline`. Record missing tools or uncached dependencies as setup failures. Document the actual test name and result. For changes to native presentation, report the operating system used for the visual check.
+Create and include Cargo.lock before running locked commands. After any dependencies are available locally, run `cargo test --workspace --offline --locked` twice and confirm the smoke test actually ran. Record missing tools or uncached dependencies as setup failures. Document the actual test name and result. For changes to native presentation, report the operating system used for the visual check.
+
+## Return a build
+
+Follow the [source ZIP checklist](../handoff/README.md). Include [completed return notes](../handoff/BUILD.md) and any prior finding IDs. Check the archive in a fresh directory before handing it over. Mark submitted work Review on the board. Keep independent verification separate from local results.
 
 ## Review checklist
 

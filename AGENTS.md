@@ -2,6 +2,10 @@
 
 Scope covers this project tree. Follow the current user request and any more specific instructions for the area being changed. Treat this file as a handoff for human and AI contributors.
 
+## Roles
+
+Read [START-HERE.md](START-HERE.md) and the [exchange procedure](handoff/README.md). The builder owns implementation, regression tests and fixes. The independent tester works on a clean copy, preserves the submitted source and returns a separate report with reproducible cases. The owner selects the accepted revision. A test-only assignment ends with evidence and open findings.
+
 ## Start a session
 
 1. Read the [overview](README.md), [decisions](decisions/README.md) and [task board](roadmap/README.md). Check the actual files and any local changes. Preserve work already in progress.
@@ -18,7 +22,7 @@ Scope covers this project tree. Follow the current user request and any more spe
 - Never claim a Windows run from a Linux build, a speedup from one sample, or site compatibility from a successful HTTP response. Separate observed results from targets.
 - No public publishing, VPS crawl or release is part of the initial tasks. Never commit personal profiles, tokens or raw browsing data.
 
-## Finish a session
+## Finish a builder session
 
 Use the [checks appropriate to the change](contributing/README.md). Update task status with concrete evidence. If a necessary check cannot run, record what remains unverified. Update the relevant README when supported behavior changes. Keep the latest handoff concise and carry forward unresolved issues.
 
@@ -26,16 +30,16 @@ Use the [checks appropriate to the change](contributing/README.md). Update task 
 
 | Field | Record |
 | --- | --- |
-| Snapshot | 2026-12-14 · documentation baseline |
-| Completed | Project scope, proposed interfaces, first acceptance case, performance and compatibility plans |
+| Snapshot | 2026-12-14 · documentation and research handoff |
+| Completed | Builder assignment, review templates, [research index](research/README.md) and 44 proposed regression cases |
 | Implementation | No source tree, Cargo manifest, binary, CI or release exists in this baseline |
-| Checks | Documentation checks only. No browser, Rust build, target hardware or VPS tests have run |
+| Checks | Documentation checks only. All Dexter cases are unrun. Separate research experiments do not test Dexter |
 | Next | D01 · create the smallest Rust workspace and a headless test entry point. Then D02 and D03 can proceed |
 | Deferred | License selection before public distribution, GPU backend, network and scripting designs, hosting and naming checks |
 
 ### Handoff template
 
-Replace the latest record above at the end of substantive work. Use a commit identifier if one exists.
+Builders should replace the latest record above at the end of substantive work. Use a commit identifier if one exists.
 
 ```text
 Date / contributor / revision

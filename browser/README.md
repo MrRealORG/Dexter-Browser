@@ -4,6 +4,10 @@
 
 Dexter Browser is the future Windows desktop application. Its job is to make browsing fast and understandable on ordinary hardware. The engine test window exists first. It will have no account system, extension market or claims of safe everyday browsing.
 
+## First visible milestone
+
+The [first delivery](../START-HERE.md) stops at a headless tree inspection. The D07 test window presents CPU frames from the same library. Its review covers resize, scroll, minimize, restore, idle and close on Windows. Keep tab management and other full browser features on the later [roadmap](../roadmap/README.md).
+
 ## The first browser preview
 
 A user should be able to enter an address, see the real destination, move back and forward, cancel navigation, open a second tab and recover if a page stops responding. A download must show its origin, status and destination. Basic navigation must work with the keyboard and high display scaling.
