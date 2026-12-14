@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SAMPLES = ["reader.html", "article.html", "events.html", "orbit.html",
+SAMPLES = ["reader.html", "article.html", "events.html", "orbit.html", "selectors.html",
            "acceptance/long.html", "reader-landmarks.html"]
 RUNS = 7
 

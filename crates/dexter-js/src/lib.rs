@@ -2,8 +2,10 @@
 //! native calls, dynamic code execution or ambient access to a browser host.
 mod builtins;
 mod heap;
+mod query;
 mod regex;
 mod regexp;
+mod select;
 mod syntax;
 use heap::{Cell, Job};
 use std::{
@@ -146,6 +148,12 @@ struct Listener {
 #[derive(Clone)]
 struct ElementData {
     parent: Option<Text>,
+    /// The registered parent is the element's DOM parent.
+    direct: bool,
+    /// Lowercase HTML tag name; empty when the host did not supply one.
+    tag: Text,
+    /// Attributes other than class, as the host supplied them.
+    attrs: Rc<[(Text, Text)]>,
     text: Option<Text>,
     class: Text,
     /// `on<type>` properties.
@@ -188,6 +196,26 @@ impl<'a> EventInit<'a> {
         }
     }
 }
+/// An element the host registers for scripts. See Runtime::register_element.
+#[derive(Clone, Copy, Debug)]
+pub struct ElementInit<'a> {
+    /// The element's id, or a host key starting with a space.
+    pub key: &'a str,
+    /// HTML tag name.
+    pub tag: &'a str,
+    /// Attributes, including id when present.
+    pub attrs: &'a [(&'a str, &'a str)],
+    /// The class attribute, which scripts may change.
+    pub class: &'a str,
+    /// Text of a plain text leaf.
+    pub text: Option<&'a str>,
+    /// Key of the nearest registered ancestor.
+    pub parent: Option<&'a str>,
+    /// Whether that ancestor is the element's DOM parent.
+    pub direct: bool,
+}
+/// Most elements a document may register.
+pub const ELEMENT_LIMIT: usize = MAX_ELEMENTS;
 /// One literal DOM write from the most recent successful task.
 pub struct Edit<'a> {
     /// HTML id.
@@ -226,6 +254,8 @@ pub struct Runtime {
     seed: u64,
     /// Address of a local in the current task's entry frame.
     stack_base: usize,
+    /// Registered element keys in document order.
+    order: Vec<Text>,
     /// Companion records holding the named properties of arrays.
     extras: BTreeMap<usize, usize>,
     /// Depth of the most recent evaluation step, for accessor calls.
@@ -238,6 +268,9 @@ impl Default for Runtime {
             DOCUMENT.into(),
             ElementData {
                 parent: None,
+                direct: false,
+                tag: "".into(),
+                attrs: Rc::new([]),
                 text: None,
                 class: "".into(),
                 handlers: BTreeMap::new(),
@@ -266,6 +299,7 @@ impl Default for Runtime {
             stack_base: 0,
             extras: BTreeMap::new(),
             depth: 0,
+            order: vec![],
         }
     }
 }
@@ -338,6 +372,40 @@ impl Runtime {
         class: &str,
         parent: Option<&str>,
     ) -> Result<()> {
+        if id.starts_with(' ') {
+            return Err("Duplicate element ID".into());
+        }
+        self.register_element(ElementInit {
+            key: id,
+            tag: "",
+            attrs: &[("id", id)],
+            class,
+            text,
+            parent,
+            direct: false,
+        })
+    }
+    /// Register an element with its tag and attributes so selectors can
+    /// find it. A key starting with a space names an element without an
+    /// id; getElementById never returns it.
+    pub fn register_element(&mut self, init: ElementInit<'_>) -> Result<()> {
+        let ElementInit {
+            key: id,
+            tag,
+            attrs,
+            class,
+            text,
+            parent,
+            direct,
+        } = init;
+        if attrs.len() > 16
+            || tag.len() > 64
+            || attrs
+                .iter()
+                .any(|(k, v)| k.len() > 64 || v.len() > STRING_LIMIT)
+        {
+            return Err("Local DOM size limit".into());
+        }
         if self.elements.len() > MAX_ELEMENTS
             || id.is_empty()
             || id.len() > 128
@@ -346,7 +414,7 @@ impl Runtime {
         {
             return Err("Local DOM size limit".into());
         }
-        if self.elements.contains_key(id) || id.starts_with(' ') {
+        if self.elements.contains_key(id) || id == DOCUMENT {
             return Err("Duplicate element ID".into());
         }
         let parent = match parent {
@@ -359,10 +427,18 @@ impl Runtime {
             ),
             None => None,
         };
+        self.order.push(id.into());
         self.elements.insert(
             id.into(),
             ElementData {
                 parent,
+                direct,
+                tag: tag.to_ascii_lowercase().into(),
+                attrs: attrs
+                    .iter()
+                    .filter(|(k, _)| *k != "class")
+                    .map(|(k, v)| (Text::from(*k), Text::from(*v)))
+                    .collect(),
                 text: text.map(Into::into),
                 class: class.into(),
                 handlers: BTreeMap::new(),
@@ -1468,7 +1544,19 @@ impl Runtime {
                 .clone()
                 .ok_or("textContent needs a text leaf")?),
             (Element(id), "className") => Str(self.elements[id].class.clone()),
-            (Element(id), "id") => Str(id.clone()),
+            (Element(id), "id") => Str(if id.starts_with(' ') {
+                self.elements[id]
+                    .attrs
+                    .iter()
+                    .find(|(k, _)| &**k == "id")
+                    .map_or_else(|| "".into(), |(_, v)| v.clone())
+            } else {
+                id.clone()
+            }),
+            (Element(id), "tagName" | "nodeName") => {
+                Str(self.elements[id].tag.to_ascii_uppercase().into())
+            }
+            (Element(id), "localName") => Str(self.elements[id].tag.clone()),
             (Element(id), "parentElement") => self.elements[id]
                 .parent
                 .clone()
@@ -1925,22 +2013,29 @@ impl Runtime {
                 }
                 return Ok(Undefined);
             }
-            (Document, "getElementById" | "querySelector") => {
-                let Some(Str(query)) = args.first() else {
-                    return Err("Expected selector string".into());
-                };
-                let id = if key == "querySelector" {
-                    query
-                        .strip_prefix('#')
-                        .ok_or("Only #id selectors are implemented")?
-                } else {
-                    query
-                };
+            (Document, "getElementById") => {
+                let id = self.stringify(args.first().unwrap_or(&Undefined))?;
                 return Ok(self
                     .elements
-                    .get_key_value(id)
-                    .filter(|(k, _)| &***k != DOCUMENT)
+                    .get_key_value(&*id)
+                    .filter(|(k, _)| !k.starts_with(' '))
                     .map_or(Null, |(id, _)| Element(id.clone())));
+            }
+            (
+                Document | Element(_),
+                "querySelector" | "querySelectorAll" | "matches" | "closest",
+            ) => {
+                return self.select(&target, key, args);
+            }
+            (Element(id), "getAttribute" | "hasAttribute") => {
+                let name = self.stringify(args.first().unwrap_or(&Undefined))?;
+                let name = name.to_ascii_lowercase();
+                let v = self.attribute(id, &name);
+                return Ok(if key == "hasAttribute" {
+                    Bool(v.is_some())
+                } else {
+                    v.map_or(Null, Str)
+                });
             }
             (Element(_) | Document, "addEventListener" | "removeEventListener") => {
                 let id: Text = match &target {
@@ -1978,28 +2073,6 @@ impl Runtime {
                 let id = id.clone();
                 self.fire_event(&id, EventInit::new("click"), d + 1)?;
                 return Ok(Undefined);
-            }
-            (Element(id), "closest" | "matches") => {
-                let Some(Str(q)) = args.first() else {
-                    return Err("Expected selector string".into());
-                };
-                let want = q
-                    .strip_prefix('#')
-                    .ok_or("Only #id selectors are implemented")?;
-                let mut cur = Some(id.clone());
-                while let Some(k) = cur {
-                    if &*k == want {
-                        return Ok(Element(k));
-                    }
-                    if key == "matches" {
-                        return Ok(Bool(false));
-                    }
-                    cur = self.elements[&k]
-                        .parent
-                        .clone()
-                        .filter(|p| &**p != DOCUMENT);
-                }
-                return Ok(if key == "matches" { Bool(false) } else { Null });
             }
             (Element(id), "contains") => {
                 let Some(Element(other)) = args.first() else {
