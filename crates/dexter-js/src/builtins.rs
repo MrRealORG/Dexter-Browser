@@ -38,6 +38,7 @@ const GLOBALS: [&str; 29] = [
 const STATICS: &[&str] = &[
     "\0finally",
     "\0settle",
+    "\0resume",
     "\0step",
     "Math.abs",
     "Math.floor",
@@ -886,6 +887,11 @@ impl Runtime {
                 Undefined
             }
             "\0step" => return self.combine_step(receiver, args),
+            "console.log" => return self.method(Console, "log", args, d + 1),
+            "\0resume" => {
+                self.resume(receiver, arg(0).truth(), arg(1), d)?;
+                Undefined
+            }
             "JSON.stringify" => {
                 let indent = match arg(2) {
                     Num(n) => " ".repeat(n.clamp(0., 10.) as usize),

@@ -454,6 +454,31 @@ mod tests {
         assert_eq!(hidden, 2);
     }
     #[test]
+    fn async_countdown_resumes_on_timers() {
+        let mut h = local(
+            r#"<p id=status>idle</p><script>
+            const sleep = ms => new Promise(done => setTimeout(done, ms));
+            async function countdown() {
+              const el = document.querySelector('#status');
+              for (let n = 3; n > 0; n--) { el.textContent = `T-${n}`; await sleep(1000); }
+              el.textContent = 'Liftoff';
+              return 'ok';
+            }
+            countdown().then(r => console.log('countdown', r));
+            </script>"#,
+        );
+        h.enable_local().unwrap();
+        h.paint().unwrap();
+        assert_eq!(text(&h, "status"), "T-3");
+        for (i, want) in ["T-2", "T-1", "Liftoff"].iter().enumerate() {
+            assert!(h.timer(Some((i as u64 + 1) * 1000)).unwrap());
+            h.paint().unwrap();
+            assert_eq!(text(&h, "status"), *want);
+        }
+        assert_eq!(h.console(), "countdown ok");
+        assert!(h.delay().is_none());
+    }
+    #[test]
     fn orbit_demo() {
         let mut h = Host::new(None).unwrap();
         h.resize(760, 540);
