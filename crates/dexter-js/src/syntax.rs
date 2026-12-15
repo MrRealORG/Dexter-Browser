@@ -382,6 +382,8 @@ pub struct Program {
     pub root: Id,
     /// Whether each node's subtree creates a function or class.
     pub captures: Vec<bool>,
+    /// Whether each node's subtree awaits, not counting nested functions.
+    pub awaits: Vec<bool>,
 }
 /// Declaration kind. `var` binds in the nearest function scope.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -410,6 +412,8 @@ pub struct FnInfo {
     pub arrow: bool,
     /// The body creates functions, so its frames may outlive the call.
     pub captures: bool,
+    /// An async function: calls return a promise and the body may await.
+    pub is_async: bool,
 }
 pub struct ClassInfo {
     pub name: Option<Text>,
@@ -431,6 +435,8 @@ pub enum Prop {
 pub enum Node {
     Number(f64),
     String(Text),
+    /// `await` inside an async function body.
+    Await(Id),
     /// Regular expression literal, compiled once at parse time.
     Regex(Rc<super::regex::Regex>),
     Template(Vec<Text>, Vec<Id>),
@@ -479,6 +485,10 @@ struct Parser {
     budget: usize,
     /// Expressions written inside parentheses.
     parens: Vec<Id>,
+    /// The next function or arrow parsed is async.
+    next_async: bool,
+    /// Parsing the body of an async function, where await is an operator.
+    in_async: bool,
 }
 pub fn parse(src: &str) -> Result<Program> {
     let mut budget = 8192;
@@ -489,6 +499,8 @@ pub fn parse(src: &str) -> Result<Program> {
         code: vec![],
         budget: 0,
         parens: vec![],
+        next_async: false,
+        in_async: false,
     };
     let mut body = vec![];
     while !matches!(p.peek(), Token::End) {
@@ -504,10 +516,15 @@ pub fn parse(src: &str) -> Result<Program> {
         captures[i] = matches!(n, Node::Function(_) | Node::Class(_))
             || children(n).into_iter().any(|c| captures[c]);
     }
+    let mut awaits = vec![false; p.code.len()];
+    for (i, n) in p.code.iter().enumerate() {
+        awaits[i] = matches!(n, Node::Await(_)) || children(n).into_iter().any(|c| awaits[c]);
+    }
     Ok(Program {
         code: p.code,
         root,
         captures,
+        awaits,
     })
 }
 fn guard(depth: usize) -> Result<()> {
@@ -697,6 +714,16 @@ impl Parser {
         } else if self.at("function") && matches!(self.peek_at(1), Token::Name(_)) {
             self.pos += 1;
             let name = self.name()?;
+            let f = self.function(Some(name.clone()), d + 1)?;
+            Node::FunctionDecl(name, f)
+        } else if self.at("async")
+            && matches!(self.peek_at(1), Token::Name(n) if &**n == "function")
+            && !self.tokens[self.pos + 1].nl
+            && matches!(self.peek_at(2), Token::Name(_))
+        {
+            self.pos += 2;
+            let name = self.name()?;
+            self.next_async = true;
             let f = self.function(Some(name.clone()), d + 1)?;
             Node::FunctionDecl(name, f)
         } else if self.at("class") && matches!(self.peek_at(1), Token::Name(_)) {
@@ -983,10 +1010,14 @@ impl Parser {
             .any(|n| matches!(n, Node::Function(_) | Node::Class(_)))
     }
     fn function(&mut self, name: Option<Text>, d: usize) -> Result<Id> {
+        let is_async = std::mem::take(&mut self.next_async);
         self.expect("(")?;
         let start = self.code.len();
         let (params, rest) = self.params(d)?;
-        let body = self.block(d + 1, true)?;
+        let outer = std::mem::replace(&mut self.in_async, is_async);
+        let body = self.block(d + 1, true);
+        self.in_async = outer;
+        let body = body?;
         let captures = self.captures(start);
         Ok(self.add(Node::Function(Rc::new(FnInfo {
             name,
@@ -996,6 +1027,7 @@ impl Parser {
             inline: false,
             arrow: false,
             captures,
+            is_async,
         }))))
     }
     fn arrow(
@@ -1005,12 +1037,16 @@ impl Parser {
         start: usize,
         d: usize,
     ) -> Result<Id> {
+        let is_async = std::mem::take(&mut self.next_async);
         let inline = !self.at("{");
+        let outer = std::mem::replace(&mut self.in_async, is_async);
         let body = if inline {
-            self.expr(1, d + 1)?
+            self.expr(1, d + 1)
         } else {
-            self.block(d + 1, true)?
+            self.block(d + 1, true)
         };
+        self.in_async = outer;
+        let body = body?;
         let captures = self.captures(start);
         Ok(self.add(Node::Function(Rc::new(FnInfo {
             name: None,
@@ -1020,6 +1056,7 @@ impl Parser {
             inline,
             arrow: true,
             captures,
+            is_async,
         }))))
     }
     fn class(&mut self, name: Option<Text>, d: usize) -> Result<Id> {
@@ -1049,7 +1086,14 @@ impl Parser {
             if is_static {
                 self.pos += 1;
             }
-            if matches!(self.peek(), Token::Name(n) if &**n == "get" || &**n == "set")
+            let is_async = self.at("async")
+                && !matches!(self.peek_at(1), Token::Op("(" | "=" | ";" | "}"))
+                && !self.tokens[self.pos + 1].nl;
+            if is_async {
+                self.pos += 1;
+            }
+            if !is_async
+                && matches!(self.peek(), Token::Name(n) if &**n == "get" || &**n == "set")
                 && !matches!(self.peek_at(1), Token::Op("(" | "=" | ";" | "}"))
             {
                 let setter = self.at("set");
@@ -1064,11 +1108,15 @@ impl Parser {
                 continue;
             }
             let key = self.key(d)?;
+            if is_async && !self.at("(") {
+                return Err("Expected ( after async".into());
+            }
             if self.at("(") {
                 let fname = match &key {
                     Key::Name(n) => Some(n.clone()),
                     Key::Computed(_) => None,
                 };
+                self.next_async = is_async;
                 let f = self.function(fname, d + 1)?;
                 if !is_static && matches!(&key, Key::Name(n) if &**n == "constructor") {
                     info.ctor = Some(f);
@@ -1230,6 +1278,24 @@ impl Parser {
                         let e = self.expr(1, d + 1)?;
                         fields.push(Prop::Spread(e));
                     } else {
+                        let is_async = self.at("async")
+                            && !matches!(self.peek_at(1), Token::Op("(" | ":" | "," | "}" | "="))
+                            && !self.tokens[self.pos + 1].nl;
+                        if is_async {
+                            self.pos += 1;
+                            let key = self.key(d)?;
+                            let name = match &key {
+                                Key::Name(n) => Some(n.clone()),
+                                _ => None,
+                            };
+                            self.next_async = true;
+                            let f = self.function(name, d + 1)?;
+                            fields.push(Prop::Field(key, f));
+                            if !self.at("}") {
+                                self.expect(",")?;
+                            }
+                            continue;
+                        }
                         if matches!(self.peek(), Token::Name(n) if &**n == "get" || &**n == "set")
                             && !matches!(self.peek_at(1), Token::Op("(" | ":" | "," | "}"))
                         {
@@ -1307,6 +1373,51 @@ impl Parser {
                     _ => None,
                 };
                 self.class(name, d + 1)?
+            }
+            Token::Name(x)
+                if &*x == "async"
+                    && !self.newline()
+                    && matches!(self.peek(), Token::Name(n) if &**n == "function") =>
+            {
+                self.pos += 1;
+                let name = match self.peek() {
+                    Token::Name(_) => Some(self.name()?),
+                    _ => None,
+                };
+                self.next_async = true;
+                self.function(name, d + 1)?
+            }
+            Token::Name(x)
+                if &*x == "async"
+                    && !self.newline()
+                    && matches!(self.peek(), Token::Name(_))
+                    && matches!(self.peek_at(1), Token::Op("=>")) =>
+            {
+                let Token::Name(param) = self.take() else {
+                    unreachable!()
+                };
+                self.pos += 1;
+                self.next_async = true;
+                return self.arrow(vec![(Pattern::Name(param), None)], None, start, d);
+            }
+            Token::Name(x) if &*x == "async" && !self.newline() && self.at("(") => {
+                let pos = self.pos;
+                self.pos += 1;
+                if let Ok((params, rest)) = self.params(d)
+                    && self.at("=>")
+                    && !self.newline()
+                {
+                    self.pos += 1;
+                    self.next_async = true;
+                    return self.arrow(params, rest, start, d);
+                }
+                self.code.truncate(start);
+                self.pos = pos;
+                self.add(Node::Name(x))
+            }
+            Token::Name(x) if &*x == "await" && self.in_async => {
+                let val = self.expr(11, d + 1)?;
+                self.add(Node::Await(val))
             }
             Token::Name(x) if &*x == "this" => self.add(Node::This),
             Token::Name(x) if &*x == "super" => self.add(Node::Super),
@@ -1545,6 +1656,7 @@ pub fn children(n: &Node) -> Vec<Id> {
             }
         }
         Node::Spread(e)
+        | Node::Await(e)
         | Node::Unary(_, e)
         | Node::Prefix(_, e)
         | Node::Expr(e)

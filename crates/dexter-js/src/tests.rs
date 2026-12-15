@@ -531,3 +531,41 @@ fn e05_selectors_over_registered_elements() {
     let e = r.run("document.querySelector('a:hover');").unwrap_err();
     assert!(e.contains("SyntaxError"), "{e}");
 }
+#[test]
+fn e06_await_resumes_in_a_later_timer_task() {
+    let mut r = setup();
+    r.run(
+        "const sleep = ms => new Promise(res => setTimeout(res, ms)); \
+         async function tick() { const el = document.getElementById('out'); \
+           for (let i = 1; i <= 3; i++) { await sleep(100); el.textContent = 'step ' + i; } \
+           console.log('finished'); return 'ok'; } \
+         tick().then(v => console.log('result', v));",
+    )
+    .unwrap();
+    assert_eq!(r.log(), "");
+    for i in 1..=3u64 {
+        r.advance(i * 100);
+        assert!(r.fire().unwrap());
+        let edits: Vec<_> = r.edits().map(|e| e.text.unwrap().to_owned()).collect();
+        assert_eq!(edits, vec![format!("step {i}")]);
+    }
+    assert_eq!(r.log(), "result ok");
+    assert!(r.deadline().is_none());
+}
+#[test]
+fn e06_await_positions_and_limits() {
+    check(
+        "async function f(){ const out=[]; out.push(await 1); } f().catch(e => console.log(e.message.startsWith('await is supported')));",
+        "true",
+    );
+    check(
+        "async function f(){ await 1; } let n = 0; for (let i = 0; i < 10; i++) f().then(() => n++); Promise.resolve().then(()=>0).then(() => console.log(n));",
+        "10",
+    );
+    let mut r = setup();
+    let e = r
+        .run("async function f(){ await new Promise(() => {}); } for (let i = 0; i < 80; i++) f();")
+        .unwrap_err();
+    assert!(e.contains("limit"), "{e}");
+    check("const await = 3; console.log(await + 1);", "4");
+}

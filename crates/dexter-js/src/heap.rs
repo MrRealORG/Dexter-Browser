@@ -961,6 +961,12 @@ impl Runtime {
         for t in self.timers.values() {
             trace(&t.callback, &mut todo)
         }
+        let (mut roots, mut envs) = (vec![], vec![]);
+        self.trace_conts(&mut roots, &mut envs);
+        for v in &roots {
+            trace(v, &mut todo)
+        }
+        todo.extend(envs.into_iter().map(Edge::Env));
         for id in self.protos.values() {
             todo.push(Edge::Object(*id))
         }

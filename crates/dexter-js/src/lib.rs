@@ -1,5 +1,6 @@
 //! Dexter's experimental, offline JavaScript subset. No filesystem, network,
 //! native calls, dynamic code execution or ambient access to a browser host.
+mod asyncfn;
 mod builtins;
 mod heap;
 mod query;
@@ -256,6 +257,9 @@ pub struct Runtime {
     stack_base: usize,
     /// Registered element keys in document order.
     order: Vec<Text>,
+    /// Async calls parked at an await, by continuation number.
+    conts: BTreeMap<u32, asyncfn::Cont>,
+    next_cont: u32,
     /// Companion records holding the named properties of arrays.
     extras: BTreeMap<usize, usize>,
     /// Depth of the most recent evaluation step, for accessor calls.
@@ -300,6 +304,8 @@ impl Default for Runtime {
             extras: BTreeMap::new(),
             depth: 0,
             order: vec![],
+            conts: BTreeMap::new(),
+            next_cont: 0,
         }
     }
 }
@@ -1254,6 +1260,9 @@ impl Runtime {
             let list = self.list(tail)?;
             self.bind(code, rest, list, frame, Some(Kind::Let), d + 1)?;
         }
+        if info.is_async {
+            return self.start_async(code.clone(), &info, frame, d + 1);
+        }
         let out = if info.inline {
             self.eval(code, info.body, frame, d + 1)?
         } else {
@@ -1620,6 +1629,7 @@ impl Runtime {
                 );
             }
             (Document, "body" | "documentElement") => Null,
+            (Console, "log" | "info" | "warn" | "error" | "debug") => Builtin("console.log"),
             (Element(_) | Document | Console | Fn(_) | Bound(_) | Classes(_) | Accessor(_), _) => {
                 Undefined
             }
@@ -2616,6 +2626,10 @@ impl Runtime {
             Node::Number(n) => Ok(Num(*n)),
             Node::String(x) => Ok(Str(x.clone())),
             Node::Regex(re) => self.regexp(re.clone()),
+            Node::Await(_) => Err(
+                "await is supported as a statement, a declaration initializer, an assignment or a return value"
+                    .into(),
+            ),
             Node::Name(k) => self.get(s, k),
             Node::This => self.get(s, "this"),
             Node::Function(..) => Ok(self.closure(p, at, s, None)),
