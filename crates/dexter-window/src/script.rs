@@ -1,8 +1,8 @@
 //! Opt-in local scripting. The HTTPS reader has no entry point to this runtime.
 use super::{Host, fonts};
 use dexter_engine::{Document, DomEdit, LU_PER_PX, Namespace, NodeId, Page, Viewport};
-use dexter_js::{DOCUMENT_TARGET, EventInit, Runtime};
-use std::collections::BTreeMap;
+use dexter_js::{DOCUMENT_TARGET, ELEMENT_LIMIT, ElementInit, EventInit, Runtime};
+use std::collections::{BTreeMap, HashMap};
 const DEMO: &str = include_str!("../../../fixtures/orbit.html");
 #[cfg(test)]
 const METEOR: &str = include_str!("../../../fixtures/meteor.html");
@@ -11,6 +11,8 @@ pub(super) struct Session {
     epoch: std::time::Instant,
     runtime: Runtime,
     targets: BTreeMap<String, NodeId>,
+    /// Runtime key of each registered node.
+    keys: HashMap<NodeId, String>,
     /// Registered element that received the last click, for key events.
     focus: Option<String>,
 }
@@ -38,7 +40,15 @@ impl Session {
         }
         let mut runtime = Runtime::default();
         let mut targets = BTreeMap::new();
+        let mut keys: HashMap<NodeId, String> = HashMap::new();
         let mut scripts = vec![];
+        // Elements with an id always register. Elements that selectors can
+        // name by class, name or data attribute use the room that is left.
+        let with_id = doc
+            .descendants(doc.root())
+            .filter(|n| n.element().is_some() && n.attr("id").is_some_and(|v| !v.is_empty()))
+            .count();
+        let mut spare = ELEMENT_LIMIT.saturating_sub(with_id + 1);
         let mut walk = doc.descendants(doc.root());
         while let Some(n) = walk.next() {
             let Some(el) = n.element() else { continue };
@@ -67,7 +77,22 @@ impl Session {
                 }
                 continue;
             }
-            if let Some(id) = n.attr("id").filter(|v| !v.is_empty()) {
+            let id = n.attr("id").filter(|v| !v.is_empty());
+            let named = n
+                .attributes()
+                .iter()
+                .any(|a| a.name == "class" || a.name == "name" || a.name.starts_with("data-"));
+            if id.is_some_and(|i| targets.contains_key(i)) {
+                return Err("Duplicate element ID".into());
+            }
+            if id.is_some() || (named && spare > 0) {
+                let key = match id {
+                    Some(i) => i.to_owned(),
+                    None => {
+                        spare -= 1;
+                        format!(" n{}", n.id().index())
+                    }
+                };
                 let text = match n.first_child() {
                     None => Some(""),
                     Some(t) if t.next_sibling().is_none() => t.text(),
@@ -75,17 +100,32 @@ impl Session {
                 };
                 // Events bubble through the nearest registered ancestor.
                 let mut up = n.parent();
+                let mut direct = true;
                 let parent = loop {
                     let Some(a) = up else { break None };
-                    if let Some(pid) = a.attr("id")
-                        && targets.get(pid) == Some(&a.id())
-                    {
-                        break Some(pid);
+                    if let Some(k) = keys.get(&a.id()) {
+                        break Some(k.as_str());
                     }
+                    direct = false;
                     up = a.parent();
                 };
-                runtime.register_child(id, text, n.attr("class").unwrap_or(""), parent)?;
-                targets.insert(id.to_owned(), n.id());
+                let attrs: Vec<(&str, &str)> = n
+                    .attributes()
+                    .iter()
+                    .take(16)
+                    .map(|a| (a.name.as_str(), a.value.as_str()))
+                    .collect();
+                runtime.register_element(ElementInit {
+                    key: &key,
+                    tag: el.name(),
+                    attrs: &attrs,
+                    class: n.attr("class").unwrap_or(""),
+                    text,
+                    parent,
+                    direct: direct && parent.is_some(),
+                })?;
+                targets.insert(key.clone(), n.id());
+                keys.insert(n.id(), key);
             }
         }
         if scripts.is_empty() {
@@ -102,6 +142,7 @@ impl Session {
             epoch: std::time::Instant::now(),
             runtime,
             targets,
+            keys,
             focus: None,
         };
         s.commit(view, &changes)?;
@@ -133,10 +174,8 @@ impl Session {
             if n.is_html_element("button") && n.attr("disabled").is_some() {
                 return Hit::Blocked;
             }
-            if let Some(name) = n.attr("id")
-                && self.targets.get(name) == Some(&n.id())
-            {
-                return Hit::Target(name.to_owned());
+            if let Some(key) = self.keys.get(&n.id()) {
+                return Hit::Target(key.clone());
             }
             match n.parent() {
                 Some(p) => n = p,
@@ -154,10 +193,7 @@ impl Session {
                 submit = ty == "submit" && n.attr("disabled").is_none();
             }
             if n.is_html_element("form") {
-                return n
-                    .attr("id")
-                    .filter(|f| submit && self.targets.get(*f) == Some(&n.id()))
-                    .map(str::to_owned);
+                return self.keys.get(&n.id()).filter(|_| submit).cloned();
             }
             n = n.parent()?;
         }
@@ -376,6 +412,46 @@ mod tests {
     fn text(h: &Host, name: &str) -> String {
         let doc = h.view.page().document();
         doc.text_content(doc.element_by_id(name).unwrap())
+    }
+    // Centre of the first element whose text starts with `prefix`.
+    fn center_of(h: &Host, prefix: &str) -> (i32, i32) {
+        let page = h.view.page();
+        let doc = page.document();
+        let node = doc
+            .descendants(doc.root())
+            .find(|n| n.element().is_some() && doc.text_content(n.id()).starts_with(prefix))
+            .unwrap();
+        let r = page
+            .current_layout()
+            .unwrap()
+            .box_of(node.id())
+            .unwrap()
+            .border_box;
+        (
+            (r.x + r.w / 2) / LU_PER_PX,
+            (r.y + r.h / 2) / LU_PER_PX - h.view.scroll_y() as i32,
+        )
+    }
+    #[test]
+    fn selectors_fixture_regex_and_accessors() {
+        let mut h = local(include_str!("../../../fixtures/selectors.html"));
+        h.enable_local().unwrap();
+        h.paint().unwrap();
+        assert_eq!(text(&h, "summary"), "4 unread, 40 min left");
+        let (x, y) = center_of(&h, "A tour of backtracking");
+        assert!(h.click(x, y).unwrap());
+        h.paint().unwrap();
+        assert_eq!(text(&h, "summary"), "3 unread, 32 min left");
+        assert_eq!(h.console(), "A tour of backtracking regex engines true");
+        let (x, y) = center_of(&h, "Under 10 min");
+        assert!(h.click(x, y).unwrap());
+        h.paint().unwrap();
+        let doc = h.view.page().document();
+        let hidden = doc
+            .descendants(doc.root())
+            .filter(|n| n.attr("class").is_some_and(|c| c.contains("hidden")))
+            .count();
+        assert_eq!(hidden, 2);
     }
     #[test]
     fn orbit_demo() {

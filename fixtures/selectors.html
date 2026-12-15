@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reading list</title>
+<style>
+body { margin: 24px; font-family: sans-serif; background: #f6f4ef; color: #23201a }
+h1 { font-size: 26px; margin: 0 0 8px }
+#list { background: white; border: 1px solid #d8d2c4; padding: 10px 16px }
+.story { padding: 6px 8px; margin: 4px 0; background: #f1ede4 }
+.story.read { background: #dcefdc; color: #2c6b2c }
+.story.hidden { display: none }
+.filters button { margin-right: 8px }
+#summary { font-weight: bold; margin-top: 12px }
+</style>
+</head>
+<body>
+<h1>Reading list</h1>
+<p>Select Run JS. Click a story to mark it read. Filters use attribute selectors; times are read with a regular expression.</p>
+<p class="filters"><button data-filter="all">All</button><button data-filter="short">Under 10 min</button><button data-filter="unread">Unread</button></p>
+<div id="list">
+<p class="story" data-topic="space">Mapping the far side of the Moon (12 min)</p>
+<p class="story" data-topic="code">A tour of backtracking regex engines (8 min)</p>
+<p class="story" data-topic="space">Why comets glow green (5 min)</p>
+<p class="story" data-topic="design">Small software, long lives (15 min)</p>
+</div>
+<p id="summary">-</p>
+<script>
+class Story {
+  constructor(el) {
+    this.el = el;
+    const m = el.textContent.match(/\((\d+)\s*min\)$/);
+    this.minutes = m ? Number(m[1]) : 0;
+  }
+  get read() { return this.el.classList.contains('read'); }
+  set read(on) { this.el.classList.toggle('read', on); }
+  get title() { return this.el.textContent.replace(/\s*\(\d+ min\)$/, ''); }
+}
+const stories = Array.from(document.querySelectorAll('#list > .story'), el => new Story(el));
+const summary = document.getElementById('summary');
+let filter = 'all';
+function render() {
+  for (const s of stories) {
+    const show = filter === 'all' || (filter === 'short' && s.minutes < 10) || (filter === 'unread' && !s.read);
+    s.el.classList.toggle('hidden', !show);
+  }
+  const left = stories.filter(s => !s.read);
+  const minutes = left.reduce((sum, s) => sum + s.minutes, 0);
+  summary.textContent = left.length ? `${left.length} unread, ${minutes} min left` : 'All caught up';
+}
+document.getElementById('list').addEventListener('click', event => {
+  const el = event.target.closest('.story');
+  const story = stories.find(s => s.el === el);
+  if (story) { story.read = !story.read; render(); console.log(story.title, story.read); }
+});
+for (const b of document.querySelectorAll('.filters [data-filter]')) {
+  b.addEventListener('click', () => { filter = b.getAttribute('data-filter'); render(); });
+}
+render();
+</script>
+</body>
+</html>

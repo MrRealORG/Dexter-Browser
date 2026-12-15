@@ -1,4 +1,4 @@
-# Dexter JS · E-003
+# Dexter JS · E-005
 
 An experimental Rust interpreter for small, trusted inline scripts. The crate uses the standard library, forbids unsafe code and receives a narrow set of element IDs, text and classes. It has no dependency on a desktop, HTML parser or networking stack.
 
@@ -25,18 +25,24 @@ show();
 </script>
 ```
 
+## New in E-005
+
+- **Regular expressions.** Literals and `RegExp(pattern, flags)` with flags `d g i m s u y`, character classes, `\d \w \s \b` and their negations, greedy and lazy quantifiers, capturing, non-capturing and named groups, back references, lookahead and lookbehind. `test`, `exec`, `lastIndex`, `source`, `flags`, and the string methods `match`, `matchAll`, `search`, `replace`, `replaceAll` and `split` with `$1`, `$<name>`, `$&`, `` $` ``, `$'` and `$$` substitutions or a replacer function. Match arrays carry `index`, `input` and `groups`. Matching runs over UTF-16 code units with a fixed step budget, so a catastrophic pattern ends the task instead of hanging the page.
+- **Getters and setters** in object literals and classes, including static and computed names and `super` access. Spread, `Object.assign`, `Object.values`, `Object.entries` and `JSON.stringify` read through getters. `console.log` shows `[Getter]`, `[Setter]` and class names as Node does.
+- **Selectors.** `querySelector`, `querySelectorAll`, `matches` and `closest` on the document and elements accept type, universal, `#id`, `.class` and attribute selectors (`[a]`, `=`, `~=`, `|=`, `^=`, `$=`, `*=`, with the `i` flag), descendant and child combinators and selector lists. `getAttribute`, `hasAttribute`, `tagName` and `localName` read what the host registered. The host registers every element with an id, then elements with a class, name or data attribute while room remains in the element budget.
+
 ## New in E-003
 
 - **Syntax.** Template literals, automatic semicolon insertion, hex, octal, binary, exponent and separated numbers, Unicode escapes, `let`/`const` lists, function-scoped `var`, function hoisting, labels, `break`/`continue`, `do`/`while`, `for…of`, `for…in`, `switch`, `try`/`catch`/`finally`, `throw`, classes with `extends`, `super`, constructors, methods, static members and public fields, `new`, `typeof`, `void`, `delete`, `in`, `instanceof`, prefix and postfix updates, exponent, bitwise and shift operators, logical assignment, `??`, optional chaining with short-circuit, comma, spread, rest parameters, default parameters and array and object destructuring in declarations, parameters, loops and assignments.
 - **Library.** JavaScript number formatting, `toFixed`, `toPrecision`, `toString(radix)`, `toLocaleString` (en-US grouping), `parseInt`, `parseFloat`, `isNaN`, `isFinite`, `Number.*` checks and constants, `Math`, 30 string methods, 30 array methods including stable `sort`, `Object.keys/values/entries/assign/fromEntries/is`, `JSON.stringify` and `JSON.parse`, `Map`, `Set`, `Error` types, `new Promise`, `finally`, `Promise.all/allSettled/race/any`, `call`, `apply`, `bind` and Node-style `console.log` formatting.
-- **DOM events.** `addEventListener` with capture and once options, `removeEventListener`, `on<type>` properties, capture, target and bubble phases along registered ancestors to the document, `stopPropagation`, `stopImmediatePropagation`, `preventDefault`, `defaultPrevented`, `eventPhase`, `currentTarget`, `dispatchEvent(new Event(…))`, `element.click()`, `closest` and `matches` for `#id`, `contains` and `parentElement`. The host delivers click, keydown (focused element, then document) and submit for a submit button inside a registered form. A local form has no default action.
+- **DOM events.** `addEventListener` with capture and once options, `removeEventListener`, `on<type>` properties, capture, target and bubble phases along registered ancestors to the document, `stopPropagation`, `stopImmediatePropagation`, `preventDefault`, `defaultPrevented`, `eventPhase`, `currentTarget`, `dispatchEvent(new Event(…))`, `element.click()`, `closest` and `matches` (selectors since E-005), `contains` and `parentElement`. The host delivers click, keydown (focused element, then document) and submit for a submit button inside a registered form. A local form has no default action.
 - **Safety.** Errors thrown by scripts are catchable. Step, depth, heap, scope and size limits are not. A native stack budget backs the depth limit, so debug builds and 1 MiB Windows threads cannot overflow. Non-capturing call and block frames are released when control leaves them.
 
 The comparison corpus in [tools/data/js-corpus.txt](../../tools/data/js-corpus.txt) holds the reviewed cases. `python3 tools/compare_js.py` runs them and the E-002 cases against Node.
 
 ## Coverage and differences
 
-Deliberately absent: regular expressions, getters and setters, private class members, generators, async functions and `await`, modules, tagged templates, `Symbol`, iterators beyond arrays, strings, `Map` and `Set` (array `keys()`, `values()` and `entries()` return arrays), sparse array literals, `Object.freeze`, `Date`, `eval`, `Function`, `fetch`, inline event attributes and external scripts. `Math.random` is a deterministic per-page generator and is never cryptographic. Stored event objects are inert after their dispatch. `window` is not defined. `querySelector` accepts `#id` only. Text changes remain literal and only reach a leaf element with at most one text child. There is no Test262 conformance claim.
+Deliberately absent: private class members, `Object.defineProperty`, pseudo-classes and sibling combinators in selectors, `setAttribute`, generators, async functions and `await`, modules, tagged templates, `Symbol`, iterators beyond arrays, strings, `Map` and `Set` (array `keys()`, `values()` and `entries()` return arrays), sparse array literals, `Object.freeze`, `Date`, `eval`, `Function`, `fetch`, inline event attributes and external scripts. `Math.random` is a deterministic per-page generator and is never cryptographic. Stored event objects are inert after their dispatch. `window` is not defined. Text changes remain literal and only reach a leaf element with at most one text child. There is no Test262 conformance claim.
 
 Earlier coverage notes from E-002 still apply. Each script runs after parsing, eligible inline blocks share state in document order, the startup batch commits only after every block succeeds, and every event or timer task is a transaction that rolls back on error.
 

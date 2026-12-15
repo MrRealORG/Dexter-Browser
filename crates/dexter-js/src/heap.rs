@@ -14,6 +14,11 @@ pub(super) enum Cell {
         result: Option<(bool, Value)>,
         waiting: Vec<Reaction>,
     },
+    /// A regular expression and its lastIndex.
+    RegExp {
+        re: Rc<super::regex::Regex>,
+        last: Value,
+    },
     /// Map or Set in insertion order. Keys use SameValueZero.
     Map {
         set: bool,
@@ -56,6 +61,7 @@ impl Runtime {
         if id >= HEAP_LIMIT {
             return Err("Heap object limit".into());
         }
+        self.extras.remove(&id);
         let entry = Some(Rc::new(item));
         if id == self.heap.len() {
             self.heap.push(entry)
@@ -67,7 +73,7 @@ impl Runtime {
     pub(super) fn cell(&self, id: usize) -> &Cell {
         self.heap[id].as_deref().unwrap()
     }
-    fn write(&mut self, id: usize) -> &mut Cell {
+    pub(super) fn write(&mut self, id: usize) -> &mut Cell {
         Rc::make_mut(self.heap[id].as_mut().unwrap())
     }
     pub(super) fn list(&mut self, items: Vec<Value>) -> Result<Value> {
@@ -97,6 +103,12 @@ impl Runtime {
                 }
                 Cell::List(items) if key == "length" => return Ok(Num(items.len() as f64)),
                 Cell::List(items) => {
+                    if index(key).is_none()
+                        && let Some(e) = self.extras.get(&id)
+                    {
+                        id = *e;
+                        continue;
+                    }
                     return Ok(index(key)
                         .and_then(|i| items.get(i))
                         .cloned()
@@ -122,7 +134,12 @@ impl Runtime {
             Cell::Record { fields, .. } => {
                 !key.starts_with('\0') && fields.iter().any(|(k, _)| k.as_ref() == key)
             }
-            Cell::List(items) => key == "length" || index(key).is_some_and(|i| i < items.len()),
+            Cell::List(items) => {
+                key == "length"
+                    || index(key).is_some_and(|i| i < items.len())
+                    || index(key).is_none()
+                        && self.extras.get(&id).is_some_and(|e| self.own(*e, key))
+            }
             _ => false,
         }
     }
@@ -166,6 +183,20 @@ impl Runtime {
         if key.len() > 128 {
             return Err("Property name limit".into());
         }
+        // Named properties of an array live in a companion record.
+        if matches!(self.cell(id), Cell::List(_)) && key != "length" && index(key).is_none() {
+            let e = match self.extras.get(&id) {
+                Some(e) => *e,
+                None => {
+                    let Ref(e) = self.record(None)? else {
+                        unreachable!()
+                    };
+                    self.extras.insert(id, e);
+                    e
+                }
+            };
+            return self.assign(e, key, value);
+        }
         match self.write(id) {
             Cell::Record { fields, .. } => {
                 if let Some((_, v)) = fields.iter_mut().find(|(k, _)| k.as_ref() == key) {
@@ -199,7 +230,13 @@ impl Runtime {
     /// Own enumerable string keys in ECMAScript order.
     pub(super) fn enumerable(&mut self, id: usize) -> Result<Vec<Text>> {
         Ok(match self.cell(id) {
-            Cell::List(items) => (0..items.len()).map(|i| i.to_string().into()).collect(),
+            Cell::List(items) => {
+                let mut keys: Vec<Text> = (0..items.len()).map(|i| i.to_string().into()).collect();
+                if let Some(e) = self.extras.get(&id).copied() {
+                    keys.extend(self.enumerable(e)?);
+                }
+                keys
+            }
             Cell::Record { fields, .. } => {
                 // Integer indices precede the remaining keys in insertion order.
                 // 2^32 - 1 is an ordinary string key, never an array index.
@@ -914,6 +951,10 @@ impl Runtime {
                         trace(x, work)
                     }
                 }
+                Accessor(pair) => {
+                    trace(&pair.0, work);
+                    trace(&pair.1, work);
+                }
                 _ => (),
             }
         }
@@ -963,7 +1004,11 @@ impl Runtime {
                             for v in items {
                                 trace(v, &mut todo)
                             }
+                            if let Some(e) = self.extras.get(&i) {
+                                todo.push(Edge::Object(*e))
+                            }
                         }
+                        Cell::RegExp { last, .. } => trace(last, &mut todo),
                         Cell::Record { parent, fields } => {
                             if let Some(p) = parent {
                                 todo.push(Edge::Object(*p))
@@ -999,6 +1044,7 @@ impl Runtime {
                 *slot = None
             }
         }
+        self.extras.retain(|l, _| live.get(*l) == Some(&true));
         for (slot, keep) in self.heap.iter_mut().zip(live) {
             if !keep {
                 *slot = None

@@ -422,3 +422,112 @@ fn dispatch_phases_and_document_listeners() {
         .unwrap();
     assert!(r.log().starts_with("o-capture,i,o-capture,i,o-bubble,doc"));
 }
+#[test]
+fn e05_regex_budget_is_fatal_and_syntax_errors_are_catchable() {
+    let mut r = setup();
+    let e = r
+        .run("try { /(a+)+$/.test('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab'); } catch (e) { console.log('caught'); }")
+        .unwrap_err();
+    assert!(e.contains("limit"), "{e}");
+    check(
+        "try { new RegExp('a('); } catch (e) { console.log(e.name, e instanceof SyntaxError); }",
+        "SyntaxError true",
+    );
+    assert!(setup().run("const r = /(/;").is_err());
+}
+#[test]
+fn e05_regex_division_and_literals() {
+    check(
+        "let a=8, b=2, g=4; const x = a/b/g; const r=/b/g; console.log(x, r.test('abc'), [1]/1, '6'/2);",
+        "1 true 1 3",
+    );
+    check(
+        "const t=`${'a/b'.replace(/\\//, '-')}`; console.log(t, /[/]/.test('/'), /\\d+/.exec('x42')[0]);",
+        "a-b true 42",
+    );
+}
+#[test]
+fn e05_accessor_recursion_hits_depth_limit() {
+    let mut r = setup();
+    let e = r
+        .run("const o = { get x() { return this.x; } }; try { o.x; } catch (e) { console.log('caught'); }")
+        .unwrap_err();
+    assert!(e.contains("limit"), "{e}");
+}
+#[test]
+fn e05_array_named_properties_survive_collection() {
+    let mut r = setup();
+    r.run("var keep = 'k1v'.match(/(\\d)/); keep.extra = {n: 7};")
+        .unwrap();
+    r.run("console.log(keep.index, keep.extra.n, keep[1], Object.keys(keep).join());")
+        .unwrap();
+    assert_eq!(r.log(), "1 7 1 0,1,index,input,groups,extra");
+}
+#[test]
+fn e05_selectors_over_registered_elements() {
+    let mut r = Runtime::default();
+    let add = |r: &mut Runtime,
+               key: &str,
+               tag: &str,
+               attrs: &[(&str, &str)],
+               class: &str,
+               parent: Option<&str>,
+               direct: bool| {
+        r.register_element(ElementInit {
+            key,
+            tag,
+            attrs,
+            class,
+            text: Some("t"),
+            parent,
+            direct,
+        })
+        .unwrap()
+    };
+    add(&mut r, "list", "ul", &[("id", "list")], "menu", None, false);
+    add(
+        &mut r,
+        " n5",
+        "li",
+        &[("class", "item on"), ("data-k", "a")],
+        "item on",
+        Some("list"),
+        true,
+    );
+    add(
+        &mut r,
+        " n7",
+        "li",
+        &[("class", "item"), ("data-k", "b")],
+        "item",
+        Some("list"),
+        true,
+    );
+    add(
+        &mut r,
+        "foot",
+        "p",
+        &[("id", "foot"), ("lang", "en-GB")],
+        "",
+        None,
+        false,
+    );
+    r.run(
+        "const items = document.querySelectorAll('ul.menu > li.item'); \
+         const on = document.querySelector('#list .on'); \
+         console.log(items.length, on.tagName, on.id === '', on.getAttribute('data-k'), \
+           document.querySelector('[data-k=b]').matches('li:not(x)' === 0 ? 'x' : '.item'), \
+           on.closest('ul').id, document.querySelectorAll('li, p[lang|=en]').length, \
+           document.getElementById(' n5'), document.querySelector('#list').querySelectorAll('[data-k]').length);",
+    )
+    .unwrap();
+    assert_eq!(r.log(), "2 LI true a true list 3 null 2");
+    r.run("document.querySelector('.on').className = 'item';")
+        .unwrap();
+    assert_eq!(
+        r.edits().map(|e| e.id.to_owned()).collect::<Vec<_>>(),
+        vec![" n5"]
+    );
+    let e = r.run("document.querySelector('a:hover');").unwrap_err();
+    assert!(e.contains("SyntaxError"), "{e}");
+}

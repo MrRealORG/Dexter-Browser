@@ -4,7 +4,8 @@
 //! xorshift generator with a fixed seed and is not suitable for secrets.
 use super::*;
 
-const GLOBALS: [&str; 28] = [
+const GLOBALS: [&str; 29] = [
+    "RegExp",
     "Object",
     "Array",
     "Promise",
@@ -606,6 +607,7 @@ impl Runtime {
                 None => Str("".into()),
             },
             "Boolean" => Bool(arg(0).truth()),
+            "RegExp" => self.make_regexp(args)?,
             "Symbol" => return Err("Symbols are not supported".into()),
             "Function" => return Err("Dynamic code is not supported".into()),
             "Object" => match arg(0) {
@@ -756,9 +758,9 @@ impl Runtime {
                 let mut out = vec![];
                 for k in keys {
                     out.push(match name {
-                        "Object.values" => self.lookup(id, &k)?,
+                        "Object.values" => self.property(&Ref(id), &k)?,
                         "Object.entries" => {
-                            let x = self.lookup(id, &k)?;
+                            let x = self.property(&Ref(id), &k)?;
                             self.list(vec![Str(k), x])?
                         }
                         _ => Str(k),
@@ -775,7 +777,7 @@ impl Runtime {
                     if let Ref(id) = src {
                         let id = *id;
                         for k in self.enumerable(id)? {
-                            let x = self.lookup(id, &k)?;
+                            let x = self.property(&Ref(id), &k)?;
                             self.set(target.clone(), &k, x)?;
                         }
                     }
@@ -783,7 +785,12 @@ impl Runtime {
                 target
             }
             "Object.create" => match arg(0) {
-                Null => self.record(None)?,
+                Null => {
+                    let o = self.record(None)?;
+                    let Ref(id) = o else { unreachable!() };
+                    self.assign(id, "\0nullproto", Bool(true))?;
+                    o
+                }
                 Ref(id) => self.record(Some(id))?,
                 _ => {
                     return self.throw(
@@ -1014,6 +1021,7 @@ impl Runtime {
                 Ok(Ref(id))
             }
             "Array" | "Object" => self.call_builtin(name, args, d, Undefined),
+            "RegExp" => self.make_regexp(args),
             _ => self.throw("TypeError", &format!("{name} is not a constructor")),
         }
     }
@@ -1082,7 +1090,7 @@ impl Runtime {
                         out.push('{');
                         let mut first = true;
                         for k in self.enumerable(id)? {
-                            let x = self.lookup(id, &k)?;
+                            let x = self.property(&Ref(id), &k)?;
                             if matches!(x, Undefined | Fn(_) | Bound(_) | Builtin(_)) {
                                 continue;
                             }
@@ -1251,6 +1259,29 @@ impl Runtime {
         d: usize,
     ) -> Result<Value> {
         let arg = |i: usize| args.get(i).cloned().unwrap_or(Undefined);
+        if matches!(
+            key,
+            "match" | "matchAll" | "search" | "replace" | "replaceAll" | "split"
+        ) {
+            if let Some((id, re)) = self.as_regex(&arg(0)) {
+                return self.string_regex(s, key, id, re, args, d);
+            }
+            if matches!(key, "match" | "matchAll" | "search") {
+                let flags = if key == "matchAll" { "g" } else { "" };
+                let src = match arg(0) {
+                    Undefined => "(?:)".into(),
+                    v => self.stringify(&v)?,
+                };
+                let re = match super::regex::Regex::new(&src, flags) {
+                    Ok(re) => Rc::new(re),
+                    Err(e) => return self.throw("SyntaxError", &e),
+                };
+                let Ref(id) = self.regexp(re.clone())? else {
+                    unreachable!()
+                };
+                return self.string_regex(s, key, id, re, args, d);
+            }
+        }
         let units: Vec<u16> = s.encode_utf16().collect();
         let len = units.len() as f64;
         self.spend(units.len() / 16)?;
@@ -1493,7 +1524,9 @@ impl Runtime {
                             self.stringify(&r)?
                         } else {
                             let w = self.stringify(&with)?;
-                            w.replace("$&", &String::from_utf16_lossy(&pat)).into()
+                            let caps = [Some((i, i + pat.len()))];
+                            String::from_utf16_lossy(&super::regexp::expand(&w, &caps, &[], &units))
+                                .into()
                         };
                         out.extend(rep.encode_utf16());
                         limit(out.len())?;
@@ -1526,9 +1559,6 @@ impl Runtime {
                 })
             }
             "normalize" => Str(s.clone()),
-            "match" | "matchAll" | "search" => {
-                return Err("Regular expressions are not supported".into());
-            }
             _ => {
                 return self.throw("TypeError", &format!("string.{key} is not a function"));
             }
