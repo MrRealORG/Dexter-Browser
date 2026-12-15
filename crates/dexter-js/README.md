@@ -1,4 +1,4 @@
-# Dexter JS · E-005
+# Dexter JS · E-006
 
 An experimental Rust interpreter for small, trusted inline scripts. The crate uses the standard library, forbids unsafe code and receives a narrow set of element IDs, text and classes. It has no dependency on a desktop, HTML parser or networking stack.
 
@@ -25,6 +25,10 @@ show();
 </script>
 ```
 
+## New in E-006
+
+- **Async functions.** `async function`, async arrows, async object and class methods (static included) return promises. `await` works as a whole expression statement, a declaration initializer (destructuring included), the right side of a plain assignment or a return value, inside blocks, `if`, `while`, `do`/`while`, `for`, `for…of`, `for…in`, labels, `break`/`continue` and `try`/`catch`/`finally` at any depth. The body runs on an explicit statement stack, so an await parks the call until its promise settles, possibly in a later timer task. Microtask order matches Node for the compared cases. An await nested inside a larger expression, such as a call argument, rejects the call's promise with a clear message. At most 64 calls may be parked at once. `console.log` can be passed as a function value.
+
 ## New in E-005
 
 - **Regular expressions.** Literals and `RegExp(pattern, flags)` with flags `d g i m s u y`, character classes, `\d \w \s \b` and their negations, greedy and lazy quantifiers, capturing, non-capturing and named groups, back references, lookahead and lookbehind. `test`, `exec`, `lastIndex`, `source`, `flags`, and the string methods `match`, `matchAll`, `search`, `replace`, `replaceAll` and `split` with `$1`, `$<name>`, `$&`, `` $` ``, `$'` and `$$` substitutions or a replacer function. Match arrays carry `index`, `input` and `groups`. Matching runs over UTF-16 code units with a fixed step budget, so a catastrophic pattern ends the task instead of hanging the page.
@@ -42,7 +46,7 @@ The comparison corpus in [tools/data/js-corpus.txt](../../tools/data/js-corpus.t
 
 ## Coverage and differences
 
-Deliberately absent: private class members, `Object.defineProperty`, pseudo-classes and sibling combinators in selectors, `setAttribute`, generators, async functions and `await`, modules, tagged templates, `Symbol`, iterators beyond arrays, strings, `Map` and `Set` (array `keys()`, `values()` and `entries()` return arrays), sparse array literals, `Object.freeze`, `Date`, `eval`, `Function`, `fetch`, inline event attributes and external scripts. `Math.random` is a deterministic per-page generator and is never cryptographic. Stored event objects are inert after their dispatch. `window` is not defined. Text changes remain literal and only reach a leaf element with at most one text child. There is no Test262 conformance claim.
+Deliberately absent: private class members, `Object.defineProperty`, pseudo-classes and sibling combinators in selectors, `setAttribute`, generators, `await` inside larger expressions and in loop headers, top-level `await`, modules, tagged templates, `Symbol`, iterators beyond arrays, strings, `Map` and `Set` (array `keys()`, `values()` and `entries()` return arrays), sparse array literals, `Object.freeze`, `Date`, `eval`, `Function`, `fetch`, inline event attributes and external scripts. `Math.random` is a deterministic per-page generator and is never cryptographic. Stored event objects are inert after their dispatch. `window` is not defined. Text changes remain literal and only reach a leaf element with at most one text child. There is no Test262 conformance claim.
 
 Earlier coverage notes from E-002 still apply. Each script runs after parsing, eligible inline blocks share state in document order, the startup batch commits only after every block succeeds, and every event or timer task is a transaction that rolls back on error.
 
